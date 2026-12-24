@@ -11,7 +11,7 @@ The interface and the reports are available in **English and Spanish** (switch i
 
 ## Features
 
-| Tab | What it does |
+| Section | What it does |
 |---|---|
 | **Chart** | Shows the price history of an ISIN (fund/ETF) or a DGS code (Spanish pension plan, e.g. `N5138`) over the ranges *All, 10 years, 5, 3, 2, 1 year, 6 months and 1 month*. Hovering shows the date, the price and the change since the start of the range. |
 | **Portfolio** | Purchases by ISIN or DGS code with date, units, price and total amount paid; the fee is calculated as amount − units × price (several purchases per fund are allowed). Computes gross and net profit, fees, custody costs, estimated income tax and IRR (XIRR). |
@@ -69,7 +69,7 @@ On Windows, the application icon is embedded in the `.exe` (see
 
 | Document | Contents |
 |---|---|
-| [User guide](docs/user-guide.md) | How to use each tab, the report (PDF, Word, HTML, Excel), the database file and the light/dark theme, with examples |
+| [User guide](docs/user-guide.md) | How to use each section (left sidebar), the report (PDF, Word, HTML, Excel), the database file and the light/dark theme, with examples |
 | [Financial calculations](docs/calculations.md) | Formulas: profit, IRR, custody, income tax, deposits, rebalancing, Monte Carlo, fund ratios (Sharpe, Sortino, drawdown) |
 | [Data sources](docs/data-sources.md) | Financial Times, justETF, comparadorfondos.com (DGS), factsheets, ECB, FRED (Federal Reserve): endpoints, cache, limitations |
 | [Architecture](docs/architecture.md) | Modules, report model and renderers, SQLite schema, refresh flow |

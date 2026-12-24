@@ -12,7 +12,7 @@ use gpui_component::chart::{AreaChart, LineChart};
 use gpui_component::checkbox::Checkbox;
 use gpui_component::radio::{Radio, RadioGroup};
 use gpui_component::input::{Input, InputEvent, InputState};
-use gpui_component::tab::{Tab, TabBar};
+use gpui_component::sidebar::{Sidebar, SidebarHeader, SidebarMenu, SidebarMenuItem, SidebarToggleButton};
 use gpui_component::{ActiveTheme, Sizable, Theme, ThemeMode, TitleBar, h_flex, v_flex};
 use gpui_kit_assets::IconName;
 use std::collections::{BTreeMap, BTreeSet};
@@ -28,6 +28,12 @@ fn tab_names() -> [&'static str; 7] {
         t!("Forecast", "Previsión"),
         t!("Fees & settings", "Comisiones y ajustes"),
     ]
+}
+
+/// Icon of each section in the sidebar (same order as `tab_names`).
+fn tab_icons() -> [gpui_kit_assets::IconName; 7] {
+    use gpui_kit_assets::IconName as I;
+    [I::ChartLine, I::Briefcase, I::PiggyBank, I::Wallet, I::ChartPie, I::TrendingUp, I::Settings]
 }
 
 /// A number that is already a percentage (`2.5` → `2.50%` / `2,50 %`).
@@ -47,6 +53,8 @@ fn term_label(m: u32) -> String {
 pub struct PortfolioApp {
     db: Db,
     tab: usize,
+    /// Sidebar collapsed to its icons (saved in settings as `sidebar_collapsed`)
+    sidebar_collapsed: bool,
     status: SharedString,
     /// Notice shown under the tabs: (is_ok, message)
     notice: Option<(bool, SharedString)>,
@@ -214,6 +222,7 @@ impl PortfolioApp {
         let mut this = Self {
             db,
             tab: 0,
+            sidebar_collapsed: false,
             status: t!("Ready", "Listo").into(),
             notice: None,
             scroll: ScrollHandle::new(),
@@ -272,6 +281,7 @@ impl PortfolioApp {
         };
         this.reload_local();
         this.apply_language(window, cx);
+        this.sidebar_collapsed = this.db.get("sidebar_collapsed").as_deref() == Some("1");
         // Saved theme (light / dark); if none, follow the system
         match this.db.get("theme").as_deref() {
             Some("dark") => Theme::change(ThemeMode::Dark, Some(window), cx),
@@ -2513,6 +2523,65 @@ impl ReadValue for Entity<InputState> {
     }
 }
 
+impl PortfolioApp {
+    /// Left navigation: one item per section; collapses to icons only.
+    fn render_sidebar(&mut self, cx: &mut Context<Self>) -> impl IntoElement {
+        let collapsed = self.sidebar_collapsed;
+        let items: Vec<SidebarMenuItem> = tab_names()
+            .into_iter()
+            .zip(tab_icons())
+            .enumerate()
+            .map(|(i, (name, icon))| {
+                SidebarMenuItem::new(name)
+                    .id(i)
+                    .icon(icon)
+                    .active(self.tab == i)
+                    .on_click(cx.listener(move |this, _, _, cx| this.select_tab(i, cx)))
+            })
+            .collect();
+        Sidebar::new("nav")
+            .w(px(250.))
+            .collapsed(collapsed)
+            .header(
+                SidebarHeader::new()
+                    .when(collapsed, |h| h.justify_center())
+                    .when(!collapsed, |h| {
+                        h.child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(cx.theme().muted_foreground)
+                                .child(t!("SECTIONS", "SECCIONES")),
+                        )
+                    })
+                    .child(
+                        SidebarToggleButton::new()
+                            .collapsed(collapsed)
+                            .accessibility_label(if collapsed {
+                                t!("Expand sidebar", "Expandir barra lateral")
+                            } else {
+                                t!("Collapse sidebar", "Contraer barra lateral")
+                            })
+                            .on_click(cx.listener(|this, _, _, cx| this.toggle_sidebar(cx))),
+                    ),
+            )
+            .child(SidebarMenu::new().children(items))
+    }
+
+    fn select_tab(&mut self, i: usize, cx: &mut Context<Self>) {
+        self.tab = i;
+        self.notice = None;
+        self.scroll.set_offset(point(px(0.), px(0.)));
+        cx.notify();
+    }
+
+    fn toggle_sidebar(&mut self, cx: &mut Context<Self>) {
+        self.sidebar_collapsed = !self.sidebar_collapsed;
+        let _ = self.db.set("sidebar_collapsed", if self.sidebar_collapsed { "1" } else { "0" }.to_string());
+        cx.notify();
+    }
+}
+
 impl Render for PortfolioApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
@@ -2615,65 +2684,65 @@ impl Render for PortfolioApp {
                     ),
             )
             .child(
-                TabBar::new("tabs")
-                    .underline()
-                    .px_4()
-                    .selected_index(self.tab)
-                    .on_click(cx.listener(|this, ix: &usize, _, cx| {
-                        this.tab = *ix;
-                        this.notice = None;
-                        this.scroll.set_offset(point(px(0.), px(0.)));
-                        cx.notify();
-                    }))
-                    .children(tab_names().into_iter().map(|t| Tab::new().label(t))),
-            )
-            .when_some(self.notice.clone(), |d, (is_ok, msg)| {
-                let (bg, fg) = if is_ok {
-                    (theme.success.opacity(0.15), theme.success)
-                } else {
-                    (theme.danger.opacity(0.15), theme.danger)
-                };
-                d.child(
-                    h_flex()
-                        .mx_4()
-                        .mt_2()
-                        .px_3()
-                        .py_2()
-                        .gap_3()
-                        .items_center()
-                        .rounded_md()
-                        .border_1()
-                        .border_color(fg)
-                        .bg(bg)
-                        .child(
-                            div()
-                                .flex_1()
-                                .text_sm()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(fg)
-                                .child(format!("{} {}", if is_ok { "✔" } else { "⚠" }, msg)),
-                        )
-                        .child(
-                            Button::new("close-notice")
-                                .ghost()
-                                .small()
-                                .label("✕")
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.notice = None;
-                                    cx.notify();
-                                })),
-                        ),
-                )
-            })
-            .child(
-                div()
-                    .id("content")
+                h_flex()
                     .flex_1()
                     .min_h_0()
-                    .track_scroll(&self.scroll)
-                    .overflow_y_scroll()
-                    .p_4()
-                    .child(content),
+                    .items_start()
+                    .child(self.render_sidebar(cx))
+                    .child(
+                        v_flex()
+                            .flex_1()
+                            .min_w_0()
+                            .h_full()
+                            .when_some(self.notice.clone(), |d, (is_ok, msg)| {
+                                let (bg, fg) = if is_ok {
+                                    (theme.success.opacity(0.15), theme.success)
+                                } else {
+                                    (theme.danger.opacity(0.15), theme.danger)
+                                };
+                                d.child(
+                                    h_flex()
+                                        .mx_4()
+                                        .mt_2()
+                                        .px_3()
+                                        .py_2()
+                                        .gap_3()
+                                        .items_center()
+                                        .rounded_md()
+                                        .border_1()
+                                        .border_color(fg)
+                                        .bg(bg)
+                                        .child(
+                                            div()
+                                                .flex_1()
+                                                .text_sm()
+                                                .font_weight(FontWeight::SEMIBOLD)
+                                                .text_color(fg)
+                                                .child(format!("{} {}", if is_ok { "✔" } else { "⚠" }, msg)),
+                                        )
+                                        .child(
+                                            Button::new("close-notice")
+                                                .ghost()
+                                                .small()
+                                                .label("✕")
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.notice = None;
+                                                    cx.notify();
+                                                })),
+                                        ),
+                                )
+                            })
+                            .child(
+                                div()
+                                    .id("content")
+                                    .flex_1()
+                                    .min_h_0()
+                                    .track_scroll(&self.scroll)
+                                    .overflow_y_scroll()
+                                    .p_4()
+                                    .child(content),
+                            )
+                    ),
             )
     }
 }

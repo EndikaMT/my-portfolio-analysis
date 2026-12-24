@@ -1,6 +1,7 @@
 # User guide
 
 - [First launch](#first-launch)
+- [Sidebar](#sidebar)
 - [Title bar: window, report, theme and Refresh](#title-bar-window-report-theme-and-refresh)
 - [Report](#report)
 - [Pension plans (DGS code)](#pension-plans-dgs-code)
@@ -27,6 +28,16 @@
    defaults to 19%.
 4. Enter your available cash in **Treasury**.
 5. Record your purchases in **Portfolio** and your deposits in **Deposits**.
+
+## Sidebar
+
+The sections of the app are listed in the **sidebar on the left**, each with its icon: Chart,
+Portfolio, Deposits, Treasury, Contributions & allocation, Forecast and Fees & settings. Click one to
+open it; the active section is highlighted.
+
+The button at the top of the sidebar collapses it to **icons only** (hovering an icon shows the
+section's name) and expands it again to **icon and name**. The app remembers whether it was
+collapsed the next time you open it.
 
 ## Title bar: window, report, theme and Refresh
 

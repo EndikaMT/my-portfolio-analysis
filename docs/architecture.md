@@ -16,7 +16,7 @@ my-portfolio-analysis/
 └── src/
     ├── main.rs               # GPUI startup, window and graphics backend
     ├── i18n.rs               # Language (English/Spanish): t!/tf! macros, dates, month names
-    ├── app.rs                # UI: state, tabs and events
+    ├── app.rs                # UI: state, sidebar sections and events
     ├── calc.rs               # Pure financial calculations and fund ratios (with tests)
     ├── data.rs               # Prices (FT, justETF, DGS plans), factsheets, ECB and Fed data
     ├── db.rs                 # SQLite persistence, database location, migration and download cache
@@ -36,7 +36,7 @@ my-portfolio-analysis/
 | Crate | Use |
 |---|---|
 | `gpui` 0.3 + `gpui_platform` (wayland, x11) | Zed's GPU-accelerated UI framework |
-| `gpui-component` 1.1 | Components: buttons, dropdown button, inputs, tabs, charts with tooltips, checkboxes |
+| `gpui-component` 1.1 | Components: buttons, dropdown button, inputs, sidebar, charts with tooltips, checkboxes |
 | `gpui-kit-assets` | Icons and assets for the components |
 | `rusqlite` (bundled) | Embedded SQLite, no system dependency |
 | `ureq` | Synchronous HTTP client (runs on the *background executor*) |
@@ -79,7 +79,7 @@ PortfolioApp::new ─► Db::open ─► reload_local() ─► refresh_remote()
 - **`refresh_factsheets`** (called by `refresh_remote`) downloads the factsheets of every tracked
   security and the ECB/Fed rate outlook in a separate task, so prices are not delayed. They are only
   used by the report.
-- **`render`** builds the active tab's view from already-computed state: it does no I/O.
+- **`render`** builds the active section's view from already-computed state: it does no I/O.
 
 ## SQLite schema
 
@@ -146,6 +146,11 @@ default location* deletes the `.conf` file), every in-memory cache (prices, name
 outlook, chart) is cleared, `reload_local()` runs and a Refresh starts. Nothing is copied or deleted.
 
 ## Window and theme
+
+- Navigation is a gpui-component `Sidebar` (`render_sidebar`): one `SidebarMenuItem` per section
+  with an icon from `tab_icons()`, 250 px wide, collapsible to 48 px icons-only
+  (`SidebarCollapsible::Icon`, collapsed items show their name as a tooltip) with a
+  `SidebarToggleButton` in the header. The state is saved in `settings.sidebar_collapsed`.
 
 - The window uses client-side decorations (`WindowDecorations::Client`) and gpui-component's
   `TitleBar`: dragging, double-click to maximise, minimise/maximise/close buttons and resizable
@@ -246,8 +251,9 @@ formats. Tests that use the network or a real database are `#[ignore]`d (see
 
 - **Another price source**: add a `fetch_xxx(isin) -> Result<History>` function in `data.rs` and
   chain it in `fetch_history`.
-- **New tab**: add its name to `TABS` and a `render_xxx_tab` in `app.rs`, and wire it into the
-  `match` in `render`.
+- **New section**: add its name to `tab_names()`, its Lucide icon to `tab_icons()` (any icon of
+  `gpui_kit_assets::IconName`, the app loads `AllAssets`) and a `render_xxx_tab` in `app.rs`, and
+  wire it into the `match` in `render`.
 - **New setting**: add the field to `Settings` and to `settings()` and `save_settings()` in `db.rs`,
   and an input in `render_settings_tab`.
 - **New report content**: add blocks in `report/build.rs` (`r.h2(id, title)`, `r.table(...)`, …).
