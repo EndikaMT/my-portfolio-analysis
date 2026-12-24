@@ -149,7 +149,7 @@ pub fn stacked_bar(parts: &[(String, f64)]) -> String {
     let mut probe = String::new();
     let lh = legend(&mut probe, &items, 0.0, 0.0, w);
     let h = 30.0 + 16.0 + lh;
-    let mut o = open(w, h, "Composition of net worth");
+    let mut o = open(w, h, t!("Composition of net worth", "Composición del patrimonio"));
     if total > 0.0 {
         let mut x = 0.0;
         for (i, (_, v)) in parts.iter().enumerate() {
@@ -180,7 +180,7 @@ pub fn alloc_bars(rows: &[(String, f64, f64)]) -> String {
     let grey = C(0.70, 0.74, 0.78);
     let row_h = 34.0;
     let h = rows.len() as f32 * row_h + 26.0;
-    let mut o = open(w, h, "Current vs target allocation");
+    let mut o = open(w, h, t!("Current vs target allocation", "Reparto actual frente al objetivo"));
     for (i, (name, actual, target)) in rows.iter().enumerate() {
         let y = i as f32 * row_h;
         let mut n = name.clone();
@@ -206,7 +206,7 @@ pub fn alloc_bars(rows: &[(String, f64, f64)]) -> String {
         text(&mut o, label_w + bar_w + 8.0, y + 18.0, 11.0, "start", r#"fill-opacity="0.7""#, &format!("{} / {}", pct(*actual), pct(*target)));
     }
     let y = rows.len() as f32 * row_h + 12.0;
-    legend(&mut o, &[("Current".into(), ACCENT), ("Target".into(), grey)], label_w, y, w);
+    legend(&mut o, &[(t!("Current", "Actual").into(), ACCENT), (t!("Target", "Objetivo").into(), grey)], label_w, y, w);
     o.push_str("</svg>");
     o
 }

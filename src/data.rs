@@ -124,7 +124,7 @@ pub fn looks_like_isin(s: &str) -> bool {
 pub fn resolve_isin(id: &str) -> Result<(String, String)> {
     let id = normalize_id(id);
     if id.is_empty() {
-        bail!("empty identifier");
+        bail!(t!("empty identifier", "identificador vacío"));
     }
     if let Some(code) = dgs_code(&id) {
         return Ok((code, String::new()));
@@ -149,7 +149,7 @@ pub fn resolve_isin(id: &str) -> Result<(String, String)> {
     match pick {
         Some(s) => Ok((isin_of(s).unwrap(), s["name"].as_str().unwrap_or("").to_string())),
         None if looks_like_isin(&id) => Ok((id.clone(), String::new())),
-        None => bail!("no fund found for identifier \"{id}\""),
+        None => bail!(tf!("no fund found for identifier “{id}”", "no se ha encontrado ningún fondo con el identificador «{id}»")),
     }
 }
 
@@ -171,9 +171,10 @@ pub fn fetch_history(isin: &str) -> Result<History> {
         ft_err => match fetch_justetf(&isin) {
             Ok(h) if !h.prices.is_empty() => Ok(h),
             je => {
-                let e1 = ft_err.err().map(|e| e.to_string()).unwrap_or("no data".into());
-                let e2 = je.err().map(|e| e.to_string()).unwrap_or("no data".into());
-                bail!("No data found for {isin}. FT: {e1}; justETF: {e2}")
+                let no_data = || t!("no data", "sin datos").to_string();
+                let e1 = ft_err.err().map(|e| e.to_string()).unwrap_or_else(no_data);
+                let e2 = je.err().map(|e| e.to_string()).unwrap_or_else(no_data);
+                bail!(tf!("No data found for {isin}. FT: {e1}; justETF: {e2}", "No hay datos para {isin}. FT: {e1}; justETF: {e2}"))
             }
         },
     }
@@ -191,7 +192,7 @@ fn fetch_dgs(code: &str) -> Result<History> {
     let html = resp.body_mut().with_config().limit(50_000_000).read_to_string()?;
     let prices = parse_dgs_prices(&html);
     if prices.is_empty() {
-        bail!("no net asset values for plan {code}");
+        bail!(tf!("no net asset values for plan {code}", "no hay valores liquidativos del plan {code}"));
     }
     let name = parse_dgs_field(&html, code, "name").unwrap_or_else(|| code.to_string());
     let currency = json_unescaped(&html)
@@ -256,7 +257,7 @@ fn fetch_ft(isin: &str) -> Result<History> {
         .as_array()
         .ok_or_else(|| anyhow!("unexpected search response"))?;
     if list.is_empty() {
-        bail!("ISIN not found");
+        bail!(t!("ISIN not found", "ISIN no encontrado"));
     }
     // Prefer the EUR listing; then the primary one.
     let pick = list

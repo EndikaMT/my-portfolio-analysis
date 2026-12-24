@@ -81,18 +81,20 @@ pub fn to_html(r: &Report) -> String {
     let mut o = String::new();
     let _ = write!(
         o,
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<title>{} — Portfolio report {}</title>\n<style>{CSS}</style>\n</head>\n<body>\n",
+        "<!DOCTYPE html>\n<html lang=\"{}\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n<meta name=\"color-scheme\" content=\"light dark\">\n<title>{} — {} {}</title>\n<style>{CSS}</style>\n</head>\n<body>\n",
+        crate::i18n::lang().code(),
         esc(&r.title),
+        t!("Portfolio report", "Informe de cartera"),
         esc(&r.generated)
     );
     let _ = write!(
         o,
-        "<header class=\"top\"><h1>{}</h1><div class=\"sub\">{}</div><div class=\"gen\">Generated on {} · prices at the latest available quote</div></header>\n<main>\n",
+        "<header class=\"top\"><h1>{}</h1><div class=\"sub\">{}</div><div class=\"gen\">{}</div></header>\n<main>\n",
         esc(&r.title),
         esc(&r.subtitle),
-        esc(&r.generated)
+        esc(&tf!("Generated on {} · prices at the latest available quote", "Generado el {} · precios a la última cotización disponible", r.generated))
     );
-    o.push_str("<nav class=\"toc\"><strong>Contents</strong><ul>");
+    let _ = write!(o, "<nav class=\"toc\"><strong>{}</strong><ul>", t!("Contents", "Índice"));
     for (id, text) in r.sections() {
         let _ = write!(o, "<li><a href=\"#{}\">{}</a></li>", esc(&id), esc(&text));
     }
@@ -187,11 +189,16 @@ pub fn to_html(r: &Report) -> String {
     }
     let _ = write!(
         o,
-        "<footer>{} · Portfolio report · {}</footer>\n</main>\n</body>\n</html>\n",
+        "<footer>{} · {} · {}</footer>\n</main>\n</body>\n</html>\n",
         esc(&r.title),
+        t!("Portfolio report", "Informe de cartera"),
         esc(&r.generated)
     );
-    o
+    // no-break spaces before "%" and "€" in the body (not in the CSS)
+    match o.find("</style>") {
+        Some(i) => format!("{}{}", &o[..i], keep_units(&o[i..])),
+        None => o,
+    }
 }
 
 pub fn render(r: &Report, path: &Path) -> Result<()> {

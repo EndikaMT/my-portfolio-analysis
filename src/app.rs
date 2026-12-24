@@ -17,15 +17,32 @@ use gpui_component::{ActiveTheme, Sizable, Theme, ThemeMode, TitleBar, h_flex, v
 use gpui_kit_assets::IconName;
 use std::collections::{BTreeMap, BTreeSet};
 
-const TABS: [&str; 7] = [
-    "Chart",
-    "Portfolio",
-    "Deposits",
-    "Treasury",
-    "Contributions & allocation",
-    "Forecast",
-    "Fees & settings",
-];
+/// Tab names in the current language.
+fn tab_names() -> [&'static str; 7] {
+    [
+        t!("Chart", "Gráfico"),
+        t!("Portfolio", "Cartera"),
+        t!("Deposits", "Depósitos"),
+        t!("Treasury", "Tesorería"),
+        t!("Contributions & allocation", "Aportaciones y reparto"),
+        t!("Forecast", "Previsión"),
+        t!("Fees & settings", "Comisiones y ajustes"),
+    ]
+}
+
+/// A number that is already a percentage (`2.5` → `2.50%` / `2,50 %`).
+fn pctn(v: f64, dec: usize) -> String {
+    calc::pct_body(&num(v, dec))
+}
+
+/// Months as a term: `1 month`, `3 months`, `1 year` (12).
+fn term_label(m: u32) -> String {
+    match m {
+        1 => t!("1 month", "1 mes").to_string(),
+        12 => t!("1 year", "1 año").to_string(),
+        _ => tf!("{m} months", "{m} meses"),
+    }
+}
 
 pub struct PortfolioApp {
     db: Db,
@@ -109,10 +126,11 @@ pub struct PortfolioApp {
     _subs: Vec<Subscription>,
 }
 
-fn new_input(window: &mut Window, cx: &mut Context<PortfolioApp>, ph: &str, val: &str) -> Entity<InputState> {
-    let ph = ph.to_string();
+/// New text input with a default value; its placeholder is set by
+/// [`PortfolioApp::apply_language`] so it follows the interface language.
+fn new_input(window: &mut Window, cx: &mut Context<PortfolioApp>, val: &str) -> Entity<InputState> {
     let val = val.to_string();
-    cx.new(|cx| InputState::new(window, cx).placeholder(ph).default_value(val))
+    cx.new(|cx| InputState::new(window, cx).default_value(val))
 }
 
 impl PortfolioApp {
@@ -133,32 +151,32 @@ impl PortfolioApp {
         let settings = db.settings();
         let today = calc::today().to_string();
 
-        let chart_isin = new_input(window, cx, "ISIN or DGS (e.g. IE00B03HCZ61, N5138)", "");
-        let buy_isin = new_input(window, cx, "ISIN or DGS", "");
-        let buy_date = new_input(window, cx, "YYYY-MM-DD", &today);
-        let buy_shares = new_input(window, cx, "Units", "");
-        let buy_price = new_input(window, cx, "Price per unit", "");
-        let buy_amount = new_input(window, cx, "Total amount paid €", "");
-        let dep_name = new_input(window, cx, "Name / bank", "");
-        let dep_amount = new_input(window, cx, "Amount €", "10000");
-        let dep_tae = new_input(window, cx, "APY %", "2.5");
-        let dep_start = new_input(window, cx, "Start YYYY-MM-DD", &today);
-        let cash_input = new_input(window, cx, "Cash €", &num(settings.cash, 2));
-        let set_fee_pct = new_input(window, cx, "%", &num(settings.buy_fee_pct, 3));
-        let set_fee_fixed = new_input(window, cx, "€", &num(settings.buy_fee_fixed, 2));
-        let set_custody = new_input(window, cx, "% per year", &num(settings.custody_fee_pct, 3));
-        let set_other = new_input(window, cx, "€ / year", &num(settings.other_fees_year, 2));
-        let set_wh = new_input(window, cx, "%", &num(settings.deposit_withholding_pct, 2));
-        let set_cash_rate = new_input(window, cx, "% per year", &num(settings.cash_rate_pct, 2));
-        let plan_target = new_input(window, cx, &format!("ISIN, DGS or {}", calc::PORTFOLIO), calc::PORTFOLIO);
-        let plan_amount = new_input(window, cx, "Amount € per contribution", "300");
-        let plan_start = new_input(window, cx, "Start YYYY-MM-DD", &calc::add_months(calc::today(), 1).to_string());
-        let plan_end = new_input(window, cx, "End (optional)", "");
-        let alloc_isin = new_input(window, cx, "ISIN or DGS", "");
-        let alloc_pct = new_input(window, cx, "Target %", "");
-        let alloc_cap = new_input(window, cx, "€ / year", &num(calc::DEFAULT_PENSION_CAP, 0));
-        let sim_amount = new_input(window, cx, "Amount to contribute €", "500");
-        let mu_override = new_input(window, cx, "auto (historical)", "");
+        let chart_isin = new_input(window, cx, "");
+        let buy_isin = new_input(window, cx, "");
+        let buy_date = new_input(window, cx, &today);
+        let buy_shares = new_input(window, cx, "");
+        let buy_price = new_input(window, cx, "");
+        let buy_amount = new_input(window, cx, "");
+        let dep_name = new_input(window, cx, "");
+        let dep_amount = new_input(window, cx, "10000");
+        let dep_tae = new_input(window, cx, &num(2.5, 1));
+        let dep_start = new_input(window, cx, &today);
+        let cash_input = new_input(window, cx, &num(settings.cash, 2));
+        let set_fee_pct = new_input(window, cx, &num(settings.buy_fee_pct, 3));
+        let set_fee_fixed = new_input(window, cx, &num(settings.buy_fee_fixed, 2));
+        let set_custody = new_input(window, cx, &num(settings.custody_fee_pct, 3));
+        let set_other = new_input(window, cx, &num(settings.other_fees_year, 2));
+        let set_wh = new_input(window, cx, &num(settings.deposit_withholding_pct, 2));
+        let set_cash_rate = new_input(window, cx, &num(settings.cash_rate_pct, 2));
+        let plan_target = new_input(window, cx, calc::PORTFOLIO);
+        let plan_amount = new_input(window, cx, "300");
+        let plan_start = new_input(window, cx, &calc::add_months(calc::today(), 1).to_string());
+        let plan_end = new_input(window, cx, "");
+        let alloc_isin = new_input(window, cx, "");
+        let alloc_pct = new_input(window, cx, "");
+        let alloc_cap = new_input(window, cx, &num(calc::DEFAULT_PENSION_CAP, 0));
+        let sim_amount = new_input(window, cx, "500");
+        let mu_override = new_input(window, cx, "");
 
         let mut subs = Vec::new();
         subs.push(cx.subscribe_in(&chart_isin, window, |this, _, ev: &InputEvent, _w, cx| {
@@ -196,7 +214,7 @@ impl PortfolioApp {
         let mut this = Self {
             db,
             tab: 0,
-            status: "Ready".into(),
+            status: t!("Ready", "Listo").into(),
             notice: None,
             scroll: ScrollHandle::new(),
             pending: 0,
@@ -253,6 +271,7 @@ impl PortfolioApp {
             _subs: subs,
         };
         this.reload_local();
+        this.apply_language(window, cx);
         // Saved theme (light / dark); if none, follow the system
         match this.db.get("theme").as_deref() {
             Some("dark") => Theme::change(ThemeMode::Dark, Some(window), cx),
@@ -301,7 +320,11 @@ impl PortfolioApp {
         let registered = self.run_due_plans();
         if registered > 0 {
             self.purchases = self.db.purchases().unwrap_or_default();
-            self.status = format!("Registered {registered} purchases from due recurring contributions").into();
+            self.status = tf!(
+                "Registered {registered} purchases from due recurring contributions",
+                "Registradas {registered} compras de aportaciones periódicas vencidas"
+            )
+            .into();
         }
         self.positions = calc::positions(&self.purchases, &self.histories, &self.names, &self.settings);
         self.recompute_projection();
@@ -462,7 +485,8 @@ impl PortfolioApp {
         self.refresh_factsheets(cx);
         let isins: Vec<String> = self.tracked_isins().into_iter().collect();
         self.pending += 1;
-        self.status = format!("Updating {} securities and ECB data…", isins.len()).into();
+        let n = isins.len();
+        self.status = tf!("Updating {n} securities and ECB data…", "Actualizando {n} valores y datos del BCE…").into();
         let task = cx.background_executor().spawn(async move {
             let mut out = Vec::new();
             for isin in isins {
@@ -489,9 +513,10 @@ impl PortfolioApp {
                 this.reload_local();
                 let now = chrono::Local::now().format("%H:%M:%S");
                 this.status = if errors.is_empty() {
-                    format!("Updated at {now}: {ok} securities + ECB").into()
+                    tf!("Updated at {now}: {ok} securities + ECB", "Actualizado a las {now}: {ok} valores + BCE").into()
                 } else {
-                    format!("Updated at {now} with errors: {}", errors.join(" | ")).into()
+                    let errs = errors.join(" | ");
+                    tf!("Updated at {now} with errors: {errs}", "Actualizado a las {now} con errores: {errs}").into()
                 };
                 cx.notify();
             });
@@ -522,12 +547,13 @@ impl PortfolioApp {
                 match r {
                     Ok(h) => {
                         let _ = this.db.save_history(&h);
-                        this.status = format!("{}: {} prices ({})", h.info.name, h.prices.len(), h.info.source).into();
+                        let (name, n, src) = (&h.info.name, h.prices.len(), &h.info.source);
+                        this.status = tf!("{name}: {n} prices ({src})", "{name}: {n} precios ({src})").into();
                         this.names.insert(h.info.isin.clone(), h.info.name.clone());
                         this.histories.insert(h.info.isin.clone(), h.prices.clone());
                         this.chart = Some(h);
                     }
-                    Err(e) => this.err(format!("Could not load the price history: {e}")),
+                    Err(e) => this.err(tf!("Could not load the price history: {e}", "No se ha podido cargar el histórico de precios: {e}")),
                 }
                 cx.notify();
             });
@@ -559,7 +585,8 @@ impl PortfolioApp {
             lang: crate::i18n::lang(),
         };
         self.report_busy = true;
-        self.status = format!("Generating the {} report…", format.label()).into();
+        let label = format.label();
+        self.status = tf!("Generating the {label} report…", "Generando el informe {label}…").into();
         let task = cx.background_executor().spawn(async move { crate::report::generate(&input, format).map_err(|e| format!("{e:#}")) });
         cx.spawn(async move |this, cx| {
             let r = task.await;
@@ -567,10 +594,11 @@ impl PortfolioApp {
                 this.report_busy = false;
                 match r {
                     Ok(path) => {
-                        this.ok(format!("{} report saved to {}", format.label(), path.display()));
+                        let (label, file) = (format.label(), path.display());
+                        this.ok(tf!("{label} report saved to {file}", "Informe {label} guardado en {file}"));
                         crate::report::open_file(&path);
                     }
-                    Err(e) => this.err(format!("Could not generate the report: {e}")),
+                    Err(e) => this.err(tf!("Could not generate the report: {e}", "No se ha podido generar el informe: {e}")),
                 }
                 cx.notify();
             });
@@ -603,7 +631,7 @@ impl PortfolioApp {
                 files: true,
                 directories: false,
                 multiple: false,
-                prompt: Some("Open database".into()),
+                prompt: Some(t!("Open database", "Abrir base de datos").into()),
             });
             cx.spawn_in(window, async move |this, cx| {
                 if let Ok(Ok(Some(paths))) = rx.await {
@@ -623,13 +651,14 @@ impl PortfolioApp {
         let db = match checked.and_then(|_| Db::open(&path)).and_then(|db| db.settings_check().map(|_| db)) {
             Ok(db) => db,
             Err(e) => {
-                self.err(format!("Could not open {} as a database: {e:#}", path.display()));
+                let file = path.display();
+                self.err(tf!("Could not open {file} as a database: {e:#}", "No se ha podido abrir {file} como base de datos: {e:#}"));
                 cx.notify();
                 return;
             }
         };
         if let Err(e) = crate::db::set_custom_db_path(Some(&path)) {
-            self.err(format!("Opened, but could not remember the choice: {e:#}"));
+            self.err(tf!("Opened, but could not remember the choice: {e:#}", "Abierta, pero no se ha podido recordar la elección: {e:#}"));
         }
         self.db = db;
         self.db_file = path.clone();
@@ -651,11 +680,12 @@ impl PortfolioApp {
         ] {
             input.update(cx, |st, cx| st.set_value(v, window, cx));
         }
-        self.ok(format!(
-            "{} database: {}",
-            if existed { "Now using the" } else { "Created a new, empty" },
-            path.display()
-        ));
+        let file = path.display();
+        self.ok(if existed {
+            tf!("Now using the database: {file}", "Usando ahora la base de datos: {file}")
+        } else {
+            tf!("Created a new, empty database: {file}", "Creada una base de datos nueva y vacía: {file}")
+        });
         self.refresh_remote(cx);
         cx.notify();
     }
@@ -687,47 +717,64 @@ impl PortfolioApp {
 
         let mut errors: Vec<String> = vec![];
         if isin.is_empty() {
-            errors.push("the ISIN or DGS code is missing".into());
+            errors.push(t!("the ISIN or DGS code is missing", "falta el ISIN o el código DGS").into());
         }
         let date = calc::parse_date(&date_txt);
         if date.is_none() {
-            errors.push(format!("invalid date “{}” (use YYYY-MM-DD or DD/MM/YYYY)", date_txt.trim()));
+            let d = date_txt.trim();
+            errors.push(tf!("invalid date “{d}” (use YYYY-MM-DD or DD/MM/YYYY)", "fecha no válida «{d}» (usa AAAA-MM-DD o DD/MM/AAAA)"));
         } else if date.is_some_and(|d| d > calc::today()) {
-            errors.push("the purchase date cannot be in the future (use Contributions to schedule them)".into());
+            errors.push(
+                t!(
+                    "the purchase date cannot be in the future (use Contributions to schedule them)",
+                    "la fecha de compra no puede ser futura (usa Aportaciones para programarlas)"
+                )
+                .into(),
+            );
         }
         let shares = calc::parse_num(&shares_txt);
         match shares {
-            None if shares_txt.trim().is_empty() => errors.push("the units are missing".into()),
-            None => errors.push(format!("units “{}” is not a number", shares_txt.trim())),
-            Some(v) if v <= 0.0 => errors.push("units must be greater than 0".into()),
+            None if shares_txt.trim().is_empty() => errors.push(t!("the units are missing", "faltan las participaciones").into()),
+            None => {
+                let v = shares_txt.trim();
+                errors.push(tf!("units “{v}” is not a number", "las participaciones «{v}» no son un número"))
+            }
+            Some(v) if v <= 0.0 => errors.push(t!("units must be greater than 0", "las participaciones deben ser mayores que 0").into()),
             _ => {}
         }
         let price = calc::parse_num(&price_txt);
         match price {
-            None if price_txt.trim().is_empty() => errors.push("the price is missing".into()),
-            None => errors.push(format!("price “{}” is not a number", price_txt.trim())),
-            Some(v) if v <= 0.0 => errors.push("the price must be greater than 0".into()),
+            None if price_txt.trim().is_empty() => errors.push(t!("the price is missing", "falta el precio").into()),
+            None => {
+                let v = price_txt.trim();
+                errors.push(tf!("price “{v}” is not a number", "el precio «{v}» no es un número"))
+            }
+            Some(v) if v <= 0.0 => errors.push(t!("the price must be greater than 0", "el precio debe ser mayor que 0").into()),
             _ => {}
         }
         let amount = calc::parse_num(&amount_txt);
         match amount {
-            None if amount_txt.trim().is_empty() => errors.push("the total amount paid is missing".into()),
-            None => errors.push(format!("amount “{}” is not a number", amount_txt.trim())),
-            Some(v) if v <= 0.0 => errors.push("the amount must be greater than 0".into()),
+            None if amount_txt.trim().is_empty() => errors.push(t!("the total amount paid is missing", "falta el importe total pagado").into()),
+            None => {
+                let v = amount_txt.trim();
+                errors.push(tf!("amount “{v}” is not a number", "el importe «{v}» no es un número"))
+            }
+            Some(v) if v <= 0.0 => errors.push(t!("the amount must be greater than 0", "el importe debe ser mayor que 0").into()),
             _ => {}
         }
         // fee = amount − units × price (1 cent of rounding is tolerated)
         if let (Some(a), Some(sh), Some(px)) = (amount, shares, price) {
             if a < sh * px - 0.01 {
-                errors.push(format!(
-                    "the amount ({}) is less than units × price ({}); check the data",
-                    eur(a),
-                    eur(sh * px)
+                let (a, b) = (eur(a), eur(sh * px));
+                errors.push(tf!(
+                    "the amount ({a}) is less than units × price ({b}); check the data",
+                    "el importe ({a}) es menor que participaciones × precio ({b}); revisa los datos"
                 ));
             }
         }
         if !errors.is_empty() {
-            self.err(format!("Purchase not saved: {}.", errors.join("; ")));
+            let errs = errors.join("; ");
+            self.err(tf!("Purchase not saved: {errs}.", "Compra no guardada: {errs}."));
             return;
         }
         let (date, shares, price, amount) = (date.unwrap(), shares.unwrap(), price.unwrap(), amount.unwrap());
@@ -750,17 +797,19 @@ impl PortfolioApp {
         let warn = if data::is_valid_id(&isin) {
             String::new()
         } else {
-            " (warning: the ISIN check digit does not match, please check it)".into()
+            t!(
+                " (warning: the ISIN check digit does not match, please check it)",
+                " (atención: el dígito de control del ISIN no cuadra, revísalo)"
+            )
+            .into()
         };
         match self.db.add_purchase(&isin, date, shares, price, fees, None) {
             Ok(_) => {
-                self.ok(format!(
-                    "Purchase saved: {} units of {isin} at {} on {} · amount {} · fee {}{warn}",
-                    num(shares, 4),
-                    num(price, 4),
-                    date.format("%Y-%m-%d"),
-                    eur(shares * price + fees),
-                    eur(fees)
+                let (sh, px, d, am, fee) =
+                    (num(shares, 4), num(price, 4), crate::i18n::date(date), eur(shares * price + fees), eur(fees));
+                self.ok(tf!(
+                    "Purchase saved: {sh} units of {isin} at {px} on {d} · amount {am} · fee {fee}{warn}",
+                    "Compra guardada: {sh} participaciones de {isin} a {px} el {d} · importe {am} · comisión {fee}{warn}"
                 ));
                 for i in [&self.buy_shares, &self.buy_price, &self.buy_amount] {
                     i.update(cx, |s, cx| s.set_value("", window, cx));
@@ -772,7 +821,7 @@ impl PortfolioApp {
                     self.refresh_remote(cx);
                 }
             }
-            Err(e) => self.err(format!("Error saving the purchase: {e}")),
+            Err(e) => self.err(tf!("Error saving the purchase: {e}", "Error al guardar la compra: {e}")),
         }
         cx.notify();
     }
@@ -797,8 +846,8 @@ impl PortfolioApp {
             then(self, id, String::new(), window, cx);
             return;
         }
-        self.status = format!("Looking up the ISIN for “{id}”…").into();
-        self.notice = Some((true, format!("Looking up the ISIN matching “{id}”…").into()));
+        self.status = tf!("Looking up the ISIN for “{id}”…", "Buscando el ISIN de «{id}»…").into();
+        self.notice = Some((true, tf!("Looking up the ISIN matching “{id}”…", "Buscando el ISIN que corresponde a «{id}»…").into()));
         let task = cx.background_executor().spawn({
             let id = id.clone();
             async move { data::resolve_isin(&id).map_err(|e| e.to_string()) }
@@ -813,7 +862,7 @@ impl PortfolioApp {
                         }
                         then(this, isin, name, window, cx)
                     }
-                    Err(e) => this.err(format!("Could not identify “{id}”: {e}")),
+                    Err(e) => this.err(tf!("Could not identify “{id}”: {e}", "No se ha podido identificar «{id}»: {e}")),
                 }
                 cx.notify();
             });
@@ -832,8 +881,72 @@ impl PortfolioApp {
         s.deposit_withholding_pct = p(&self.set_wh);
         s.cash_rate_pct = p(&self.set_cash_rate);
         let _ = self.db.save_settings(&s);
-        self.ok("Settings saved");
+        self.ok(t!("Settings saved", "Ajustes guardados"));
         self.reload_local();
+        cx.notify();
+    }
+
+    /// Sets every input placeholder for the current language. Typed values are kept.
+    fn apply_language(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let portfolio = calc::PORTFOLIO;
+        let placeholders: Vec<(&Entity<InputState>, String)> = vec![
+            (&self.chart_isin, t!("ISIN or DGS (e.g. IE00B03HCZ61, N5138)", "ISIN o DGS (p. ej. IE00B03HCZ61, N5138)").into()),
+            (&self.buy_isin, t!("ISIN or DGS", "ISIN o DGS").into()),
+            (&self.buy_date, t!("YYYY-MM-DD", "DD/MM/AAAA").into()),
+            (&self.buy_shares, t!("Units", "Participaciones").into()),
+            (&self.buy_price, t!("Price per unit", "Precio unitario").into()),
+            (&self.buy_amount, calc::eur_body(t!("Total amount paid", "Importe pagado"))),
+            (&self.dep_name, t!("Name / bank", "Nombre / banco").into()),
+            (&self.dep_amount, calc::eur_body(t!("Amount", "Importe"))),
+            (&self.dep_tae, calc::pct_body(t!("APY", "TAE"))),
+            (&self.dep_start, t!("Start YYYY-MM-DD", "Inicio DD/MM/AAAA").into()),
+            (&self.cash_input, calc::eur_body(t!("Cash", "Efectivo"))),
+            (&self.set_fee_pct, "%".into()),
+            (&self.set_fee_fixed, "€".into()),
+            (&self.set_custody, t!("% per year", "% al año").into()),
+            (&self.set_other, t!("€ / year", "€ / año").into()),
+            (&self.set_wh, "%".into()),
+            (&self.set_cash_rate, t!("% per year", "% al año").into()),
+            (&self.plan_target, tf!("ISIN, DGS or {portfolio}", "ISIN, DGS o {portfolio}")),
+            (&self.plan_amount, t!("€ per contribution", "€ por aportación").into()),
+            (&self.plan_start, t!("Start YYYY-MM-DD", "Inicio DD/MM/AAAA").into()),
+            (&self.plan_end, t!("End (optional)", "Fin (opcional)").into()),
+            (&self.alloc_isin, t!("ISIN or DGS", "ISIN o DGS").into()),
+            (&self.alloc_pct, t!("Target %", "% objetivo").into()),
+            (&self.alloc_cap, t!("€ / year", "€ / año").into()),
+            (&self.sim_amount, calc::eur_body(t!("Amount to contribute", "Importe a aportar"))),
+            (&self.mu_override, t!("auto (historical)", "auto (histórico)").into()),
+        ];
+        for (input, ph) in placeholders {
+            input.update(cx, |s, cx| s.set_placeholder(ph, window, cx));
+        }
+    }
+
+    /// Changes the interface (and report) language, remembers it and refreshes every text.
+    fn set_language(&mut self, lang: crate::i18n::Lang, window: &mut Window, cx: &mut Context<Self>) {
+        crate::i18n::set_lang(lang);
+        if let Err(e) = self.db.set("language", lang.code().to_string()) {
+            eprintln!("Could not save the language: {e:#}");
+        }
+        self.apply_language(window, cx);
+        // re-format the numbers of the settings inputs that still hold the saved value
+        let s = self.settings.clone();
+        for (input, v, dec) in [
+            (&self.cash_input, s.cash, 2),
+            (&self.set_fee_pct, s.buy_fee_pct, 3),
+            (&self.set_fee_fixed, s.buy_fee_fixed, 2),
+            (&self.set_custody, s.custody_fee_pct, 3),
+            (&self.set_other, s.other_fees_year, 2),
+            (&self.set_wh, s.deposit_withholding_pct, 2),
+            (&self.set_cash_rate, s.cash_rate_pct, 2),
+        ] {
+            if calc::parse_num(&input.read_value(cx)).is_some_and(|x| (x - v).abs() < 1e-9) {
+                input.update(cx, |st, cx| st.set_value(num(v, dec), window, cx));
+            }
+        }
+        // texts computed earlier (status line, banner) were written in the previous language
+        self.ok(t!("Interface language: English", "Idioma de la interfaz: español"));
+        window.refresh();
         cx.notify();
     }
 
@@ -882,11 +995,11 @@ impl PortfolioApp {
             h_flex()
                 .gap_2()
                 .items_end()
-                .child(Self::labeled("ISIN (fund / ETF) or DGS (pension plan)", &self.chart_isin, 320.))
+                .child(Self::labeled(t!("ISIN (fund / ETF) or DGS (pension plan)", "ISIN (fondo / ETF) o DGS (plan de pensiones)"), &self.chart_isin, 320.))
                 .child(
                     Button::new("load-chart")
                         .primary()
-                        .label("Show history")
+                        .label(t!("Show history", "Ver histórico"))
                         .loading(self.chart_loading)
                         .on_click(cx.listener(|this, _, _, cx| this.load_chart(cx))),
                 )
@@ -905,9 +1018,10 @@ impl PortfolioApp {
 
         let Some(h) = self.chart.clone() else {
             return root
-                .child(div().p_8().text_color(theme.muted_foreground).child(
+                .child(div().p_8().text_color(theme.muted_foreground).child(t!(
                     "Enter an ISIN (or the DGS code of a Spanish pension plan, e.g. N5138) and press “Show history”. Funds and ETFs: Financial Times, with justETF as fallback. Pension plans: comparadorfondos.com. Data is cached locally.",
-                ))
+                    "Introduce un ISIN (o el código DGS de un plan de pensiones español, p. ej. N5138) y pulsa «Ver histórico». Fondos y ETF: Financial Times, con justETF como alternativa. Planes de pensiones: comparadorfondos.com. Los datos se guardan en caché localmente.",
+                )))
                 .into_any_element();
         };
 
@@ -917,14 +1031,11 @@ impl PortfolioApp {
                 .gap_3()
                 .items_center()
                 .child(div().text_xl().font_weight(FontWeight::BOLD).child(h.info.name.clone()))
-                .child(div().text_sm().text_color(theme.muted_foreground).child(format!(
-                    "{} · {} · {} · {} prices since {}",
-                    h.info.isin,
-                    h.info.currency,
-                    h.info.source,
-                    h.prices.len(),
-                    h.prices.first().map(|p| p.0.format("%Y-%m-%d").to_string()).unwrap_or_default()
-                ))),
+                .child(div().text_sm().text_color(theme.muted_foreground).child({
+                    let (isin, ccy, src, n) = (&h.info.isin, &h.info.currency, &h.info.source, h.prices.len());
+                    let since = h.prices.first().map(|p| crate::i18n::date(p.0)).unwrap_or_default();
+                    tf!("{isin} · {ccy} · {src} · {n} prices since {since}", "{isin} · {ccy} · {src} · {n} precios desde {since}")
+                })),
         );
 
         // returns per range + selector
@@ -957,16 +1068,16 @@ impl PortfolioApp {
             h_flex()
                 .gap_3()
                 .flex_wrap()
-                .child(self.card("Last price", format!("{} {cur}", num(last_p, 4)), None, cx))
-                .child(self.card("Date", last_d.format("%Y-%m-%d").to_string(), None, cx))
-                .child(self.card("Period return", pct(ret), Some(self.pl_color(ret, cx)), cx))
+                .child(self.card(t!("Last price", "Último precio"), format!("{} {cur}", num(last_p, 4)), None, cx))
+                .child(self.card(t!("Date", "Fecha"), crate::i18n::date(last_d), None, cx))
+                .child(self.card(t!("Period return", "Rentabilidad del periodo"), pct(ret), Some(self.pl_color(ret, cx)), cx))
                 .child(self.card(
-                    "Annualised",
+                    t!("Annualised", "Anualizada"),
                     ann.map(pct).unwrap_or("—".into()),
                     ann.map(|a| self.pl_color(a, cx)),
                     cx,
                 ))
-                .child(self.card("Min / Max", format!("{} / {}", num(min, 2), num(max, 2)), None, cx)),
+                .child(self.card(t!("Min / Max", "Mín. / Máx."), format!("{} / {}", num(min, 2), num(max, 2)), None, cx)),
         );
 
         let n = data.len().max(1);
@@ -979,7 +1090,7 @@ impl PortfolioApp {
         let dang = theme.danger;
         let chart = LineChart::new(data)
             .id("history-chart")
-            .x(|p: &(NaiveDate, f64)| p.0.format("%Y-%m-%d").to_string())
+            .x(|p: &(NaiveDate, f64)| crate::i18n::date(p.0))
             .y(|p: &(NaiveDate, f64)| p.1)
             .stroke(stroke)
             .linear()
@@ -993,14 +1104,23 @@ impl PortfolioApp {
                 v_flex()
                     .gap_0p5()
                     .text_xs()
-                    .child(div().font_weight(FontWeight::BOLD).text_color(fg).child(long_date(p.0)))
-                    .child(div().text_color(fg).child(format!("Price: {} {}", num(p.1, 4), cur2)))
+                    .child(div().font_weight(FontWeight::BOLD).text_color(fg).child(crate::i18n::long_date(p.0)))
+                    .child(div().text_color(fg).child({
+                        let px = num(p.1, 4);
+                        tf!("Price: {px} {cur2}", "Precio: {px} {cur2}")
+                    }))
                     .child(
                         div()
                             .text_color(if chg >= 0.0 { succ } else { dang })
-                            .child(format!("Since start of range: {}{}", if chg >= 0.0 { "+" } else { "" }, pct(chg))),
+                            .child({
+                                let c = format!("{}{}", if chg >= 0.0 { "+" } else { "" }, pct(chg));
+                                tf!("Since start of range: {c}", "Desde el inicio del periodo: {c}")
+                            }),
                     )
-                    .child(div().text_color(muted).child(format!("Base: {}", num(base, 4))))
+                    .child(div().text_color(muted).child({
+                        let b = num(base, 4);
+                        tf!("Base: {b}", "Base: {b}")
+                    }))
             });
         root.child(div().h(px(440.)).w_full().p_2().border_1().border_color(theme.border).rounded_lg().child(chart))
             .into_any_element()
@@ -1028,36 +1148,36 @@ impl PortfolioApp {
         let cards = h_flex()
             .gap_3()
             .flex_wrap()
-            .child(self.card("Invested (incl. fees)", eur(invested), None, cx))
-            .child(self.card("Market value", eur(value), None, cx))
-            .child(self.card("Gross capital gain", eur(gross), Some(self.pl_color(gross, cx)), cx))
-            .child(self.card("Purchase fees", eur(buy_fees), None, cx))
-            .child(self.card("Custody + other fees (est.)", eur(custody + other), None, cx))
-            .child(self.card("Est. income tax if sold today", eur(tax), None, cx))
+            .child(self.card(t!("Invested (incl. fees)", "Invertido (con comisiones)"), eur(invested), None, cx))
+            .child(self.card(t!("Market value", "Valor de mercado"), eur(value), None, cx))
+            .child(self.card(t!("Gross capital gain", "Ganancia patrimonial bruta"), eur(gross), Some(self.pl_color(gross, cx)), cx))
+            .child(self.card(t!("Purchase fees", "Comisiones de compra"), eur(buy_fees), None, cx))
+            .child(self.card(t!("Custody + other fees (est.)", "Custodia + otros gastos (est.)"), eur(custody + other), None, cx))
+            .child(self.card(t!("Est. income tax if sold today", "IRPF estimado si vendes hoy"), eur(tax), None, cx))
             .child(self.card(
-                "Net profit",
+                t!("Net profit", "Beneficio neto"),
                 format!("{} ({})", eur(net), pct(if invested > 0.0 { net / invested } else { 0.0 })),
                 Some(self.pl_color(net, cx)),
                 cx,
             ))
-            .child(self.card("Annual IRR (XIRR)", tir.map(pct).unwrap_or("—".into()), tir.map(|t| self.pl_color(t, cx)), cx));
+            .child(self.card(t!("Annual IRR (XIRR)", "TIR anual (XIRR)"), tir.map(pct).unwrap_or("—".into()), tir.map(|t| self.pl_color(t, cx)), cx));
 
         let form = self
-            .section("Record purchase", cx)
+            .section(t!("Record purchase", "Registrar compra"), cx)
             .child(
                 h_flex()
                     .gap_2()
                     .items_end()
                     .flex_wrap()
                     .child(Self::labeled("ISIN / DGS", &self.buy_isin, 160.))
-                    .child(Self::labeled("Date", &self.buy_date, 120.))
-                    .child(Self::labeled("Units", &self.buy_shares, 130.))
-                    .child(Self::labeled("Price", &self.buy_price, 120.))
-                    .child(Self::labeled("Total amount €", &self.buy_amount, 150.))
+                    .child(Self::labeled(t!("Date", "Fecha"), &self.buy_date, 120.))
+                    .child(Self::labeled(t!("Units", "Participaciones"), &self.buy_shares, 130.))
+                    .child(Self::labeled(t!("Price", "Precio"), &self.buy_price, 120.))
+                    .child(Self::labeled(t!("Total amount €", "Importe total €"), &self.buy_amount, 150.))
                     .child(
                         Button::new("add-buy")
                             .primary()
-                            .label("Add purchase")
+                            .label(t!("Add purchase", "Añadir compra"))
                             .on_click(cx.listener(|this, _, w, cx| this.add_purchase(w, cx))),
                     ),
             )
@@ -1071,42 +1191,66 @@ impl PortfolioApp {
                         let base = sh * px;
                         let fee = am - base;
                         if fee < -0.01 {
+                            let (b, a) = (eur(base), eur(am));
                             (
-                                format!("Units × price = {} is greater than the amount {}: check the data", eur(base), eur(am)),
+                                tf!(
+                                    "Units × price = {b} is greater than the amount {a}: check the data",
+                                    "Participaciones × precio = {b} es mayor que el importe {a}: revisa los datos"
+                                ),
                                 theme.danger,
                             )
                         } else {
                             let fee = fee.max(0.0);
+                            let (b, f, share) = (eur(base), eur(fee), pct(if am > 0.0 { fee / am } else { 0.0 }));
                             (
-                                format!(
-                                    "Units × price = {}  ·  Fee (amount − units × price) = {}  ({} of the amount)",
-                                    eur(base),
-                                    eur(fee),
-                                    pct(if am > 0.0 { fee / am } else { 0.0 })
+                                tf!(
+                                    "Units × price = {b}  ·  Fee (amount − units × price) = {f}  ({share} of the amount)",
+                                    "Participaciones × precio = {b}  ·  Comisión (importe − participaciones × precio) = {f}  ({share} del importe)"
                                 ),
                                 theme.foreground,
                             )
                         }
                     }
-                    (Some(sh), Some(px), None) => (
-                        format!("Units × price = {}. Enter the total amount paid to calculate the fee.", eur(sh * px)),
-                        theme.muted_foreground,
-                    ),
+                    (Some(sh), Some(px), None) => {
+                        let b = eur(sh * px);
+                        (
+                            tf!(
+                                "Units × price = {b}. Enter the total amount paid to calculate the fee.",
+                                "Participaciones × precio = {b}. Introduce el importe total pagado para calcular la comisión."
+                            ),
+                            theme.muted_foreground,
+                        )
+                    }
                     _ => (
-                        "The fee is calculated automatically: total amount paid − units × price.".to_string(),
+                        t!(
+                            "The fee is calculated automatically: total amount paid − units × price.",
+                            "La comisión se calcula sola: importe total pagado − participaciones × precio."
+                        )
+                        .to_string(),
                         theme.muted_foreground,
                     ),
                 };
                 div().text_sm().text_color(color).child(txt)
             })
-            .child(div().text_xs().text_color(theme.muted_foreground).child(
+            .child(div().text_xs().text_color(theme.muted_foreground).child(t!(
                 "You can record as many purchases as you like of the same ISIN, pension plan DGS code (N5138) or Morningstar code (0P…), with different dates, units, prices and amounts. Pressing Enter in any field also adds the purchase.",
-            ));
+                "Puedes registrar tantas compras como quieras del mismo ISIN, código DGS de plan de pensiones (N5138) o código Morningstar (0P…), con distintas fechas, participaciones, precios e importes. Pulsar Intro en cualquier campo también añade la compra.",
+            )));
 
         // positions table
         let widths = [300., 110., 110., 110., 120., 120., 120., 90., 90.];
         let header = row(
-            &["Fund", "Units", "Avg. price", "Last price", "Invested", "Value", "Profit", "%", "IRR"],
+            &[
+                t!("Fund", "Fondo"),
+                t!("Units", "Participaciones"),
+                t!("Avg. price", "Precio medio"),
+                t!("Last price", "Último precio"),
+                t!("Invested", "Invertido"),
+                t!("Value", "Valor"),
+                t!("Profit", "Beneficio"),
+                "%",
+                t!("IRR", "TIR"),
+            ],
             &widths,
             true,
             &theme,
@@ -1126,8 +1270,8 @@ impl PortfolioApp {
                     .child(cellv(
                         format!(
                             "{}{}",
-                            p.last_price.map(|x| num(x, 4)).unwrap_or("no data".into()),
-                            p.last_date.map(|d| format!("\n{}", d.format("%Y-%m-%d"))).unwrap_or_default()
+                            p.last_price.map(|x| num(x, 4)).unwrap_or_else(|| t!("no data", "sin datos").into()),
+                            p.last_date.map(|d| format!("\n{}", crate::i18n::date(d))).unwrap_or_default()
                         ),
                         widths[3],
                     ))
@@ -1142,7 +1286,16 @@ impl PortfolioApp {
         // purchases table
         let pw = [110., 320., 120., 110., 100., 120., 100., 90.];
         let mut buys = v_flex().child(row(
-            &["Date", "Fund", "Units", "Price", "Fee", "Amount", "Source", ""],
+            &[
+                t!("Date", "Fecha"),
+                t!("Fund", "Fondo"),
+                t!("Units", "Participaciones"),
+                t!("Price", "Precio"),
+                t!("Fee", "Comisión"),
+                t!("Amount", "Importe"),
+                t!("Source", "Origen"),
+                "",
+            ],
             &pw,
             true,
             &theme,
@@ -1156,7 +1309,7 @@ impl PortfolioApp {
                     .border_color(theme.border)
                     .text_sm()
                     .items_center()
-                    .child(cellv(p.date.format("%Y-%m-%d").to_string(), pw[0]))
+                    .child(cellv(crate::i18n::date(p.date), pw[0]))
                     .child(cellv(
                         format!("{} {}", p.isin, self.names.get(&p.isin).map(|n| short(n, 28)).unwrap_or_default()),
                         pw[1],
@@ -1165,12 +1318,15 @@ impl PortfolioApp {
                     .child(cellv(num(p.price, 4), pw[3]))
                     .child(cellv(eur(p.fees), pw[4]))
                     .child(cellv(eur(p.shares * p.price + p.fees), pw[5]))
-                    .child(cellv(p.plan_id.map(|i| format!("Plan #{i}")).unwrap_or("Manual".into()), pw[6]))
+                    .child(cellv(
+                        p.plan_id.map(|i| tf!("Plan #{i}", "Aportación #{i}")).unwrap_or_else(|| t!("Manual", "Manual").into()),
+                        pw[6],
+                    ))
                     .child(
                         Button::new(SharedString::from(format!("del-buy-{id}")))
                             .danger()
                             .small()
-                            .label("Delete")
+                            .label(t!("Delete", "Borrar"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let _ = this.db.delete_purchase(id);
                                 this.reload_local();
@@ -1184,12 +1340,16 @@ impl PortfolioApp {
             .gap_3()
             .child(cards)
             .child(form)
-            .child(self.section("Positions by ISIN / DGS", cx).child(if self.positions.is_empty() {
-                div().text_sm().text_color(theme.muted_foreground).child("No purchases recorded yet.").into_any_element()
+            .child(self.section(t!("Positions by ISIN / DGS", "Posiciones por ISIN / DGS"), cx).child(if self.positions.is_empty() {
+                div()
+                    .text_sm()
+                    .text_color(theme.muted_foreground)
+                    .child(t!("No purchases recorded yet.", "Aún no hay compras registradas."))
+                    .into_any_element()
             } else {
                 tbl.into_any_element()
             }))
-            .child(self.section("Purchase history", cx).child(buys))
+            .child(self.section(t!("Purchase history", "Historial de compras"), cx).child(buys))
             .into_any_element()
     }
 
@@ -1203,10 +1363,9 @@ impl PortfolioApp {
 
         let mut months_bar = h_flex().gap_1().flex_wrap();
         for m in 1..=12u32 {
-            let label = if m == 12 { "1 year".to_string() } else { format!("{m} {}", if m == 1 { "month" } else { "months" }) };
             let b = Button::new(SharedString::from(format!("dm-{m}")))
                 .small()
-                .label(label)
+                .label(term_label(m))
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.dep_months = m;
                     cx.notify();
@@ -1218,61 +1377,88 @@ impl PortfolioApp {
             .ecb
             .as_ref()
             .and_then(|e| e.deposit_rate.clone())
-            .map(|(d, v)| format!("Reference: ECB deposit facility rate {}% (as of {d})", num(v, 2)))
+            .map(|(d, v)| {
+                let rate = pctn(v, 2);
+                tf!(
+                    "Reference: ECB deposit facility rate {rate} (as of {d})",
+                    "Referencia: tipo de la facilidad de depósito del BCE {rate} (a {d})"
+                )
+            })
             .unwrap_or_default();
 
         let sim = self
-            .section("Deposit simulator", cx)
+            .section(t!("Deposit simulator", "Simulador de depósitos"), cx)
             .child(
                 h_flex()
                     .gap_2()
                     .items_end()
                     .flex_wrap()
-                    .child(Self::labeled("Name / bank", &self.dep_name, 200.))
-                    .child(Self::labeled("Amount €", &self.dep_amount, 140.))
-                    .child(Self::labeled("APY %", &self.dep_tae, 90.))
-                    .child(Self::labeled("Start date", &self.dep_start, 130.))
+                    .child(Self::labeled(t!("Name / bank", "Nombre / banco"), &self.dep_name, 200.))
+                    .child(Self::labeled(t!("Amount €", "Importe €"), &self.dep_amount, 140.))
+                    .child(Self::labeled(t!("APY %", "TAE %"), &self.dep_tae, 90.))
+                    .child(Self::labeled(t!("Start date", "Fecha de inicio"), &self.dep_start, 130.))
                     .child(
                         Button::new("save-dep")
                             .primary()
-                            .label("Save deposit")
+                            .label(t!("Save deposit", "Guardar depósito"))
                             .on_click(cx.listener(|this, _, _, cx| {
                                 let amount = calc::parse_num(&this.dep_amount.read_value(cx)).unwrap_or(0.0);
                                 let tae = calc::parse_num(&this.dep_tae.read_value(cx)).unwrap_or(0.0);
                                 let start = calc::parse_date(&this.dep_start.read_value(cx)).unwrap_or(calc::today());
                                 let mut name = this.dep_name.read_value(cx).trim().to_string();
                                 if name.is_empty() {
-                                    name = format!("Deposit {} months at {}%", this.dep_months, num(tae, 2));
+                                    let (m, rate) = (this.dep_months, pctn(tae, 2));
+                                    name = tf!("Deposit {m} months at {rate}", "Depósito {m} meses al {rate}");
                                 }
                                 if amount <= 0.0 {
-                                    this.err("Deposit not saved: the amount is not valid");
+                                    this.err(t!("Deposit not saved: the amount is not valid", "Depósito no guardado: el importe no es válido"));
                                 } else {
                                     let _ = this.db.add_deposit(&name, amount, tae, this.dep_months, start);
-                                    this.ok(format!("Deposit “{name}” saved"));
+                                    this.ok(tf!("Deposit “{name}” saved", "Depósito «{name}» guardado"));
                                     this.reload_local();
                                 }
                                 cx.notify();
                             })),
                     ),
             )
-            .child(div().text_sm().child("Term:"))
+            .child(div().text_sm().child(t!("Term:", "Plazo:")))
             .child(months_bar)
             .child(
                 h_flex()
                     .gap_3()
                     .flex_wrap()
-                    .child(self.card("Maturity", sel.maturity.format("%Y-%m-%d").to_string(), None, cx))
-                    .child(self.card("Gross interest", eur(sel.gross_interest), Some(theme.success), cx))
-                    .child(self.card(&format!("Withholding tax ({}%)", num(wh, 0)), eur(sel.withholding), None, cx))
-                    .child(self.card("Net interest", eur(sel.net_interest), Some(theme.success), cx))
-                    .child(self.card("Total at maturity", eur(sel.final_net), None, cx))
-                    .child(self.card("Equivalent nominal rate", format!("{}%", num(sel.tin * 100.0, 3)), None, cx)),
+                    .child(self.card(t!("Maturity", "Vencimiento"), crate::i18n::date(sel.maturity), None, cx))
+                    .child(self.card(t!("Gross interest", "Intereses brutos"), eur(sel.gross_interest), Some(theme.success), cx))
+                    .child(self.card(
+                        &{
+                            let w = pctn(wh, 0);
+                            tf!("Withholding tax ({w})", "Retención ({w})")
+                        },
+                        eur(sel.withholding),
+                        None,
+                        cx,
+                    ))
+                    .child(self.card(t!("Net interest", "Intereses netos"), eur(sel.net_interest), Some(theme.success), cx))
+                    .child(self.card(t!("Total at maturity", "Total al vencimiento"), eur(sel.final_net), None, cx))
+                    .child(self.card(t!("Equivalent nominal rate", "TIN equivalente"), pctn(sel.tin * 100.0, 3), None, cx)),
             )
             .child(div().text_xs().text_color(theme.muted_foreground).child(ecb_ref));
 
         // all options
         let w = [110., 120., 140., 130., 140., 150.];
-        let mut all = v_flex().child(row(&["Term", "Maturity", "Gross interest", "Withholding", "Net interest", "Final total"], &w, true, &theme));
+        let mut all = v_flex().child(row(
+            &[
+                t!("Term", "Plazo"),
+                t!("Maturity", "Vencimiento"),
+                t!("Gross interest", "Intereses brutos"),
+                t!("Withholding", "Retención"),
+                t!("Net interest", "Intereses netos"),
+                t!("Final total", "Total final"),
+            ],
+            &w,
+            true,
+            &theme,
+        ));
         for m in 1..=12u32 {
             let c = calc::deposit_calc(amount, tae, m, start, wh);
             let sel_row = m == self.dep_months;
@@ -1283,15 +1469,8 @@ impl PortfolioApp {
                     .border_b_1()
                     .border_color(theme.border)
                     .when(sel_row, |d| d.bg(theme.accent))
-                    .child(cellv(
-                        match m {
-                            1 => "1 month".into(),
-                            12 => "1 year".into(),
-                            _ => format!("{m} months"),
-                        },
-                        w[0],
-                    ))
-                    .child(cellv(c.maturity.format("%Y-%m-%d").to_string(), w[1]))
+                    .child(cellv(term_label(m), w[0]))
+                    .child(cellv(crate::i18n::date(c.maturity), w[1]))
                     .child(cellv(eur(c.gross_interest), w[2]))
                     .child(cellv(eur(c.withholding), w[3]))
                     .child(cellv(eur(c.net_interest), w[4]))
@@ -1302,7 +1481,18 @@ impl PortfolioApp {
         // saved deposits
         let dw = [240., 120., 70., 80., 110., 120., 130., 130., 90., 80.];
         let mut saved = v_flex().child(row(
-            &["Deposit", "Principal", "APY", "Term", "Maturity", "Accrued", "Current value", "Net at mat.", "Status", ""],
+            &[
+                t!("Deposit", "Depósito"),
+                t!("Principal", "Capital"),
+                t!("APY", "TAE"),
+                t!("Term", "Plazo"),
+                t!("Maturity", "Vencimiento"),
+                t!("Accrued", "Devengado"),
+                t!("Current value", "Valor actual"),
+                t!("Net at mat.", "Neto al venc."),
+                t!("Status", "Estado"),
+                "",
+            ],
             &dw,
             true,
             &theme,
@@ -1319,18 +1509,18 @@ impl PortfolioApp {
                     .border_color(theme.border)
                     .child(cellv(d.name.clone(), dw[0]))
                     .child(cellv(eur(d.amount), dw[1]))
-                    .child(cellv(format!("{}%", num(d.tae, 2)), dw[2]))
-                    .child(cellv(format!("{} m", d.months), dw[3]))
-                    .child(cellv(c.maturity.format("%Y-%m-%d").to_string(), dw[4]))
+                    .child(cellv(pctn(d.tae, 2), dw[2]))
+                    .child(cellv(term_label(d.months), dw[3]))
+                    .child(cellv(crate::i18n::date(c.maturity), dw[4]))
                     .child(cellv(eur(c.accrued_gross), dw[5]))
                     .child(cellv(eur(c.current_value), dw[6]))
                     .child(cellv(eur(c.final_net), dw[7]))
-                    .child(cellv(if c.matured { "Matured".into() } else { "Active".into() }, dw[8]))
+                    .child(cellv(if c.matured { t!("Matured", "Vencido") } else { t!("Active", "Activo") }.to_string(), dw[8]))
                     .child(
                         Button::new(SharedString::from(format!("del-dep-{id}")))
                             .danger()
                             .small()
-                            .label("Delete")
+                            .label(t!("Delete", "Borrar"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let _ = this.db.delete_deposit(id);
                                 this.reload_local();
@@ -1343,8 +1533,8 @@ impl PortfolioApp {
         v_flex()
             .gap_3()
             .child(sim)
-            .child(self.section("Comparison of all terms (same amount and APY)", cx).child(all))
-            .child(self.section("My deposits", cx).child(saved))
+            .child(self.section(t!("Comparison of all terms (same amount and APY)", "Comparativa de todos los plazos (mismo importe y TAE)"), cx).child(all))
+            .child(self.section(t!("My deposits", "Mis depósitos"), cx).child(saved))
             .into_any_element()
     }
 
@@ -1373,15 +1563,15 @@ impl PortfolioApp {
             .sum();
 
         let cash_box = self
-            .section("Available cash (current account / liquidity)", cx)
+            .section(t!("Available cash (current account / liquidity)", "Efectivo disponible (cuenta corriente / liquidez)"), cx)
             .child(
-                h_flex().gap_2().items_end().child(Self::labeled("Cash €", &self.cash_input, 180.)).child(
-                    Button::new("save-cash").primary().label("Save").on_click(cx.listener(|this, _, _, cx| {
+                h_flex().gap_2().items_end().child(Self::labeled(t!("Cash €", "Efectivo €"), &self.cash_input, 180.)).child(
+                    Button::new("save-cash").primary().label(t!("Save", "Guardar")).on_click(cx.listener(|this, _, _, cx| {
                         let mut s = this.settings.clone();
                         s.cash = calc::parse_num(&this.cash_input.read_value(cx)).unwrap_or(0.0);
                         let _ = this.db.save_settings(&s);
                         this.reload_local();
-                        this.ok("Cash updated");
+                        this.ok(t!("Cash updated", "Efectivo actualizado"));
                         cx.notify();
                     })),
                 ),
@@ -1390,15 +1580,27 @@ impl PortfolioApp {
         let cards = h_flex()
             .gap_3()
             .flex_wrap()
-            .child(self.card("Total treasury balance", eur(total), Some(theme.primary), cx))
-            .child(self.card("Cash", format!("{} · {}", eur(cash), share(cash)), None, cx))
-            .child(self.card("Funds / ETFs", format!("{} · {}", eur(funds), share(funds)), None, cx))
-            .child(self.card("Deposits", format!("{} · {}", eur(dep_val), share(dep_val)), None, cx))
-            .child(self.card("Scheduled contributions 12 m", eur(upcoming_plans), None, cx))
-            .child(self.card("Deposit maturities 12 m", eur(upcoming_mat), None, cx));
+            .child(self.card(t!("Total treasury balance", "Saldo total de tesorería"), eur(total), Some(theme.primary), cx))
+            .child(self.card(t!("Cash", "Efectivo"), format!("{} · {}", eur(cash), share(cash)), None, cx))
+            .child(self.card(t!("Funds / ETFs", "Fondos / ETF"), format!("{} · {}", eur(funds), share(funds)), None, cx))
+            .child(self.card(t!("Deposits", "Depósitos"), format!("{} · {}", eur(dep_val), share(dep_val)), None, cx))
+            .child(self.card(t!("Scheduled contributions 12 m", "Aportaciones programadas 12 m"), eur(upcoming_plans), None, cx))
+            .child(self.card(t!("Deposit maturities 12 m", "Vencimientos de depósitos 12 m"), eur(upcoming_mat), None, cx));
 
         let w = [340., 140., 140., 140., 110., 90.];
-        let mut by_isin = v_flex().child(row(&["ISIN / DGS / fund", "Invested", "Value", "Profit", "Return", "Weight"], &w, true, &theme));
+        let mut by_isin = v_flex().child(row(
+            &[
+                t!("ISIN / DGS / fund", "ISIN / DGS / fondo"),
+                t!("Invested", "Invertido"),
+                t!("Value", "Valor"),
+                t!("Profit", "Beneficio"),
+                t!("Return", "Rentabilidad"),
+                t!("Weight", "Peso"),
+            ],
+            &w,
+            true,
+            &theme,
+        ));
         for p in &self.positions {
             let c = self.pl_color(p.pnl, cx);
             by_isin = by_isin.child(
@@ -1417,7 +1619,20 @@ impl PortfolioApp {
         }
 
         let dw = [260., 130., 80., 120., 130., 140., 90.];
-        let mut by_dep = v_flex().child(row(&["Deposit", "Principal", "APY", "Maturity", "Accrued interest", "Current value", "Weight"], &dw, true, &theme));
+        let mut by_dep = v_flex().child(row(
+            &[
+                t!("Deposit", "Depósito"),
+                t!("Principal", "Capital"),
+                t!("APY", "TAE"),
+                t!("Maturity", "Vencimiento"),
+                t!("Accrued interest", "Intereses devengados"),
+                t!("Current value", "Valor actual"),
+                t!("Weight", "Peso"),
+            ],
+            &dw,
+            true,
+            &theme,
+        ));
         for (d, c) in &deps {
             let v = if c.matured { c.final_net } else { c.current_value };
             by_dep = by_dep.child(
@@ -1426,10 +1641,10 @@ impl PortfolioApp {
                     .text_sm()
                     .border_b_1()
                     .border_color(theme.border)
-                    .child(cellv(format!("{}{}", d.name, if c.matured { " (matured)" } else { "" }), dw[0]))
+                    .child(cellv(format!("{}{}", d.name, if c.matured { t!(" (matured)", " (vencido)") } else { "" }), dw[0]))
                     .child(cellv(eur(d.amount), dw[1]))
-                    .child(cellv(format!("{}%", num(d.tae, 2)), dw[2]))
-                    .child(cellv(c.maturity.format("%Y-%m-%d").to_string(), dw[3]))
+                    .child(cellv(pctn(d.tae, 2), dw[2]))
+                    .child(cellv(crate::i18n::date(c.maturity), dw[3]))
                     .child(cellv(eur(c.accrued_gross), dw[4]))
                     .child(cellv(eur(v), dw[5]))
                     .child(cellv(share(v), dw[6])),
@@ -1440,8 +1655,8 @@ impl PortfolioApp {
             .gap_3()
             .child(cards)
             .child(cash_box)
-            .child(self.section("Breakdown by ISIN / DGS", cx).child(by_isin))
-            .child(self.section("Breakdown by deposit", cx).child(by_dep))
+            .child(self.section(t!("Breakdown by ISIN / DGS", "Desglose por ISIN / DGS"), cx).child(by_isin))
+            .child(self.section(t!("Breakdown by deposit", "Desglose por depósito"), cx).child(by_dep))
             .into_any_element()
     }
 
@@ -1465,7 +1680,14 @@ impl PortfolioApp {
             .collect();
         let aw = [330., 90., 130., 90., 230., 80.];
         let mut alloc_tbl = v_flex().child(row(
-            &["Fund / plan", "Target %", "Current value", "Current %", &format!("Annual cap (contributed {year})"), ""],
+            &[
+                t!("Fund / plan", "Fondo / plan"),
+                t!("Target %", "% objetivo"),
+                t!("Current value", "Valor actual"),
+                t!("Current %", "% actual"),
+                &tf!("Annual cap (contributed {year})", "Límite anual (aportado en {year})"),
+                "",
+            ],
             &aw,
             true,
             &theme,
@@ -1474,13 +1696,15 @@ impl PortfolioApp {
             let v = cur_values.get(&a.isin).copied().unwrap_or(0.0);
             let isin = a.isin.clone();
             let cap_txt = match calc::annual_cap(&a.isin, &self.allocations) {
-                Some(c) => format!(
-                    "{} · contributed {} · {} left",
-                    eur(c),
-                    eur(calc::contributed_in_year(&self.purchases, &a.isin, year, today)),
-                    eur(room_now.get(&a.isin).copied().unwrap_or(0.0))
-                ),
-                None => "no cap".into(),
+                Some(c) => {
+                    let (cap, done, left) = (
+                        eur(c),
+                        eur(calc::contributed_in_year(&self.purchases, &a.isin, year, today)),
+                        eur(room_now.get(&a.isin).copied().unwrap_or(0.0)),
+                    );
+                    tf!("{cap} · contributed {done} · {left} left", "{cap} · aportado {done} · quedan {left}")
+                }
+                None => t!("no cap", "sin límite").into(),
             };
             alloc_tbl = alloc_tbl.child(
                 h_flex()
@@ -1490,10 +1714,10 @@ impl PortfolioApp {
                     .border_b_1()
                     .border_color(theme.border)
                     .child(cellv(
-                        format!("{} · {}", a.isin, self.names.get(&a.isin).map(|n| short(n, 32)).unwrap_or("(no data yet)".into())),
+                        format!("{} · {}", a.isin, self.names.get(&a.isin).map(|n| short(n, 32)).unwrap_or_else(|| t!("(no data yet)", "(aún sin datos)").into())),
                         aw[0],
                     ))
-                    .child(cellv(format!("{}%", num(a.pct, 2)), aw[1]))
+                    .child(cellv(pctn(a.pct, 2), aw[1]))
                     .child(cellv(eur(v), aw[2]))
                     .child(cellv(if alloc_value > 0.0 { pct(v / alloc_value) } else { "—".into() }, aw[3]))
                     .child(cellv(cap_txt, aw[4]))
@@ -1501,7 +1725,7 @@ impl PortfolioApp {
                         Button::new(SharedString::from(format!("del-al-{isin}")))
                             .danger()
                             .small()
-                            .label("Remove")
+                            .label(t!("Remove", "Quitar"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let _ = this.db.delete_allocation(&isin);
                                 this.reload_local();
@@ -1512,15 +1736,15 @@ impl PortfolioApp {
         }
         let pct_ok = (total_pct - 100.0).abs() < 0.01;
         let alloc = self
-            .section("Portfolio target allocation", cx)
+            .section(t!("Portfolio target allocation", "Reparto objetivo de la cartera"), cx)
             .child(
                 h_flex()
                     .gap_2()
                     .items_end()
                     .child(Self::labeled("ISIN / DGS", &self.alloc_isin, 180.))
-                    .child(Self::labeled("Target %", &self.alloc_pct, 110.))
-                    .child(Self::labeled("Annual cap € (DGS plans only)", &self.alloc_cap, 220.))
-                    .child(Button::new("add-alloc").primary().label("Add / update").on_click(cx.listener(
+                    .child(Self::labeled(t!("Target %", "% objetivo"), &self.alloc_pct, 110.))
+                    .child(Self::labeled(t!("Annual cap € (DGS plans only)", "Límite anual € (solo planes DGS)"), &self.alloc_cap, 220.))
+                    .child(Button::new("add-alloc").primary().label(t!("Add / update", "Añadir / actualizar")).on_click(cx.listener(
                         |this, _, window, cx| {
                             let raw = this.alloc_isin.read_value(cx);
                             let p = calc::parse_num(&this.alloc_pct.read_value(cx));
@@ -1533,9 +1757,16 @@ impl PortfolioApp {
                                         let _ = this.db.set_allocation(&isin, p, cap);
                                         this.alloc_isin.update(cx, |s, cx| s.set_value("", window, cx));
                                         this.alloc_pct.update(cx, |s, cx| s.set_value("", window, cx));
+                                        let share = pctn(p, 2);
                                         this.ok(match cap {
-                                            Some(c) => format!("{isin} in the allocation: {}% with an annual cap of {}", num(p, 2), eur(c)),
-                                            None => format!("{isin} added to the allocation at {}%", num(p, 2)),
+                                            Some(c) => {
+                                                let c = eur(c);
+                                                tf!(
+                                                    "{isin} in the allocation: {share} with an annual cap of {c}",
+                                                    "{isin} en el reparto: {share} con un límite anual de {c}"
+                                                )
+                                            }
+                                            None => tf!("{isin} added to the allocation at {share}", "{isin} añadido al reparto con un {share}"),
                                         });
                                         let new_isin = !this.histories.contains_key(&isin);
                                         this.reload_local();
@@ -1544,7 +1775,10 @@ impl PortfolioApp {
                                         }
                                     });
                                 }
-                                _ => this.err("Not saved: enter an ISIN, DGS or Morningstar code and a percentage (0 or more)"),
+                                _ => this.err(t!(
+                                    "Not saved: enter an ISIN, DGS or Morningstar code and a percentage (0 or more)",
+                                    "No guardado: introduce un ISIN, un código DGS o Morningstar y un porcentaje (0 o más)"
+                                )),
                             }
                             cx.notify();
                         },
@@ -1555,11 +1789,18 @@ impl PortfolioApp {
                 div()
                     .text_sm()
                     .text_color(if pct_ok { theme.success } else { theme.warning })
-                    .child(format!(
-                        "Sum of percentages: {}%{}",
-                        num(total_pct, 2),
-                        if pct_ok { "" } else { " (should add up to 100%; it is normalised proportionally)" }
-                    )),
+                    .child({
+                        let sum = pctn(total_pct, 2);
+                        let warn = if pct_ok {
+                            ""
+                        } else {
+                            t!(
+                                " (should add up to 100%; it is normalised proportionally)",
+                                " (debería sumar 100 %; se normaliza proporcionalmente)"
+                            )
+                        };
+                        tf!("Sum of percentages: {sum}{warn}", "Suma de porcentajes: {sum}{warn}")
+                    }),
             );
 
         // --- split simulator
@@ -1567,7 +1808,13 @@ impl PortfolioApp {
         let (split, unassigned) = calc::capped_split(&cur_values, &self.allocations, amount, &room_now);
         let sw = [340., 100., 150., 200., 130.];
         let mut sim_tbl = v_flex().child(row(
-            &["Fund / plan", "Target %", "Simple split", "With rebalancing and caps", "% after contributing"],
+            &[
+                t!("Fund / plan", "Fondo / plan"),
+                t!("Target %", "% objetivo"),
+                t!("Simple split", "Reparto simple"),
+                t!("With rebalancing and caps", "Con rebalanceo y límites"),
+                t!("% after contributing", "% tras aportar"),
+            ],
             &sw,
             true,
             &theme,
@@ -1582,29 +1829,37 @@ impl PortfolioApp {
                     .border_b_1()
                     .border_color(theme.border)
                     .child(cellv(format!("{} · {}", a.isin, self.names.get(&a.isin).map(|n| short(n, 30)).unwrap_or_default()), sw[0]))
-                    .child(cellv(format!("{}%", num(a.pct, 1)), sw[1]))
+                    .child(cellv(pctn(a.pct, 1), sw[1]))
                     .child(cellv(eur(amount * a.pct / total_pct.max(1e-9)), sw[2]))
                     .child(cellv(eur(*s), sw[3]).font_weight(FontWeight::BOLD))
                     .child(cellv(if after_total > 0.0 { pct((v + s) / after_total) } else { "—".into() }, sw[4])),
             );
         }
         let sim = self
-            .section("Simulator: how to split a contribution?", cx)
-            .child(h_flex().gap_2().items_end().child(Self::labeled("Amount to contribute €", &self.sim_amount, 180.)))
+            .section(t!("Simulator: how to split a contribution?", "Simulador: ¿cómo repartir una aportación?"), cx)
+            .child(h_flex().gap_2().items_end().child(Self::labeled(t!("Amount to contribute €", "Importe a aportar €"), &self.sim_amount, 180.)))
             .child(sim_tbl)
             .when(unassigned > 0.005, |d| {
-                d.child(div().text_sm().text_color(theme.warning).child(format!(
-                    "Unassigned: {} (all targets with an annual cap are full and there are no other funds in the allocation). It would stay as cash.",
-                    eur(unassigned)
+                let u = eur(unassigned);
+                d.child(div().text_sm().text_color(theme.warning).child(tf!(
+                    "Unassigned: {u} (all targets with an annual cap are full and there are no other funds in the allocation). It would stay as cash.",
+                    "Sin asignar: {u} (todos los destinos con límite anual están completos y no hay otros fondos en el reparto). Quedaría como efectivo."
                 )))
             })
-            .child(div().text_xs().text_color(theme.muted_foreground).child(
+            .child(div().text_xs().text_color(theme.muted_foreground).child(t!(
                 "“With rebalancing and caps” takes into account what you already hold in each fund: money goes first to the underweight ones to move closer to the target percentages without selling anything. Pension plans receive at most what is left of their annual cap (calendar year); the excess is split among the other funds according to their percentages. “Simple split” applies the percentages directly, ignoring balances and caps.",
-            ));
+                "«Con rebalanceo y límites» tiene en cuenta lo que ya tienes en cada fondo: el dinero va primero a los que están por debajo de su peso para acercarse a los porcentajes objetivo sin vender nada. Los planes de pensiones reciben como máximo lo que les queda de su límite anual (año natural); el exceso se reparte entre los demás fondos según sus porcentajes. «Reparto simple» aplica los porcentajes directamente, sin tener en cuenta saldos ni límites.",
+            )));
 
         // --- recurring contributions
         let mut every_bar = h_flex().gap_1();
-        for (m, l) in [(1u32, "Monthly"), (2, "Bimonthly"), (3, "Quarterly"), (6, "Half-yearly"), (12, "Yearly")] {
+        for (m, l) in [
+            (1u32, t!("Monthly", "Mensual")),
+            (2, t!("Bimonthly", "Bimestral")),
+            (3, t!("Quarterly", "Trimestral")),
+            (6, t!("Half-yearly", "Semestral")),
+            (12, t!("Yearly", "Anual")),
+        ] {
             let b = Button::new(SharedString::from(format!("pe-{m}")))
                 .small()
                 .label(l)
@@ -1615,7 +1870,21 @@ impl PortfolioApp {
             every_bar = every_bar.child(if m == self.plan_every { b.primary() } else { b.outline() });
         }
         let pw = [60., 300., 110., 110., 110., 110., 120., 90.];
-        let mut plans_tbl = v_flex().child(row(&["#", "Target", "Amount", "Every", "Start", "End", "Next", ""], &pw, true, &theme));
+        let mut plans_tbl = v_flex().child(row(
+            &[
+                "#",
+                t!("Target", "Destino"),
+                t!("Amount", "Importe"),
+                t!("Every", "Cada"),
+                t!("Start", "Inicio"),
+                t!("End", "Fin"),
+                t!("Next", "Próxima"),
+                "",
+            ],
+            &pw,
+            true,
+            &theme,
+        ));
         for p in &self.plans {
             let id = p.id;
             plans_tbl = plans_tbl.child(
@@ -1628,27 +1897,34 @@ impl PortfolioApp {
                     .child(cellv(format!("{id}"), pw[0]))
                     .child(cellv(
                         if p.target == calc::PORTFOLIO {
-                            format!("{} (per allocation)", calc::PORTFOLIO)
+                            t!("Portfolio (per allocation)", "Cartera (según el reparto)").to_string()
                         } else {
                             format!("{} · {}", p.target, self.names.get(&p.target).map(|n| short(n, 22)).unwrap_or_default())
                         },
                         pw[1],
                     ))
                     .child(cellv(eur(p.amount), pw[2]))
-                    .child(cellv(format!("{} month(s){}", p.every_months, if p.auto_register { " · auto" } else { "" }), pw[3]))
-                    .child(cellv(p.start.format("%Y-%m-%d").to_string(), pw[4]))
-                    .child(cellv(p.end.map(|e| e.format("%Y-%m-%d").to_string()).unwrap_or("—".into()), pw[5]))
+                    .child(cellv(
+                        {
+                            let m = p.every_months;
+                            let auto = if p.auto_register { " · auto" } else { "" };
+                            tf!("{m} month(s){auto}", "{m} mes(es){auto}")
+                        },
+                        pw[3],
+                    ))
+                    .child(cellv(crate::i18n::date(p.start), pw[4]))
+                    .child(cellv(p.end.map(crate::i18n::date).unwrap_or("—".into()), pw[5]))
                     .child(cellv(
                         calc::next_plan_date(p, calc::today() - chrono::Duration::days(1))
-                            .map(|d| d.format("%Y-%m-%d").to_string())
-                            .unwrap_or("finished".into()),
+                            .map(crate::i18n::date)
+                            .unwrap_or_else(|| t!("finished", "finalizada").into()),
                         pw[6],
                     ))
                     .child(
                         Button::new(SharedString::from(format!("del-plan-{id}")))
                             .danger()
                             .small()
-                            .label("Delete")
+                            .label(t!("Delete", "Borrar"))
                             .on_click(cx.listener(move |this, _, _, cx| {
                                 let _ = this.db.delete_plan(id);
                                 this.reload_local();
@@ -1690,7 +1966,7 @@ impl PortfolioApp {
             };
             let assigned: f64 = parts.iter().map(|x| x.1).sum();
             if p.amount - assigned > 0.005 {
-                parts.push(("Cash (cap reached)".into(), p.amount - assigned));
+                parts.push((t!("Cash (cap reached)", "Efectivo (límite alcanzado)").into(), p.amount - assigned));
             }
             for (i, a) in &parts {
                 *sim_values.entry(i.clone()).or_default() += a;
@@ -1701,14 +1977,17 @@ impl PortfolioApp {
             let txt = parts
                 .iter()
                 .filter(|x| x.1 > 0.005)
-                .map(|(i, a)| format!("{} → {}", i, eur(*a)))
+                .map(|(i, a)| {
+                    let who = if i == calc::PORTFOLIO { t!("Portfolio", "Cartera") } else { i.as_str() };
+                    format!("{} → {}", who, eur(*a))
+                })
                 .collect::<Vec<_>>()
                 .join("   ·   ");
             cal = cal.child(
                 h_flex()
                     .gap_3()
                     .text_sm()
-                    .child(div().w(px(100.)).child(d.format("%Y-%m-%d").to_string()))
+                    .child(div().w(px(100.)).child(crate::i18n::date(*d)))
                     .child(div().w(px(110.)).font_weight(FontWeight::BOLD).child(eur(p.amount)))
                     .child(div().text_color(theme.muted_foreground).child(txt)),
             );
@@ -1716,16 +1995,23 @@ impl PortfolioApp {
 
         let plan_auto = self.plan_auto;
         let plans = self
-            .section("Scheduled recurring contributions", cx)
+            .section(t!("Scheduled recurring contributions", "Aportaciones periódicas programadas"), cx)
             .child(
                 h_flex()
                     .gap_2()
                     .items_end()
                     .flex_wrap()
-                    .child(Self::labeled(&format!("Target (ISIN, DGS or {})", calc::PORTFOLIO), &self.plan_target, 200.))
-                    .child(Self::labeled("Amount €", &self.plan_amount, 120.))
-                    .child(Self::labeled("Start", &self.plan_start, 120.))
-                    .child(Self::labeled("End (optional)", &self.plan_end, 120.))
+                    .child(Self::labeled(
+                        &{
+                            let portfolio = calc::PORTFOLIO;
+                            tf!("Target (ISIN, DGS or {portfolio})", "Destino (ISIN, DGS o {portfolio})")
+                        },
+                        &self.plan_target,
+                        200.,
+                    ))
+                    .child(Self::labeled(t!("Amount €", "Importe €"), &self.plan_amount, 120.))
+                    .child(Self::labeled(t!("Start", "Inicio"), &self.plan_start, 120.))
+                    .child(Self::labeled(t!("End (optional)", "Fin (opcional)"), &self.plan_end, 120.))
                     .child(every_bar),
             )
             .child(
@@ -1734,16 +2020,23 @@ impl PortfolioApp {
                     .items_center()
                     .child(
                         Checkbox::new("plan-auto")
-                            .label("Automatically record each due contribution as a purchase (at that day's closing price)")
+                            .label(t!(
+                                "Automatically record each due contribution as a purchase (at that day's closing price)",
+                                "Registrar automáticamente cada aportación vencida como compra (al precio de cierre de ese día)"
+                            ))
                             .checked(plan_auto)
                             .on_click(cx.listener(|this, v: &bool, _, cx| {
                                 this.plan_auto = *v;
                                 cx.notify();
                             })),
                     )
-                    .child(Button::new("add-plan").primary().label("Schedule").on_click(cx.listener(
+                    .child(Button::new("add-plan").primary().label(t!("Schedule", "Programar")).on_click(cx.listener(
                         |this, _, window, cx| {
-                            let target = data::normalize_id(&this.plan_target.read_value(cx));
+                            let mut target = data::normalize_id(&this.plan_target.read_value(cx));
+                            // the Spanish name of the portfolio target is accepted too
+                            if target == "CARTERA" {
+                                target = calc::PORTFOLIO.to_string();
+                            }
                             let amount = calc::parse_num(&this.plan_amount.read_value(cx)).unwrap_or(0.0);
                             let start = calc::parse_date(&this.plan_start.read_value(cx));
                             let end = calc::parse_date(&this.plan_end.read_value(cx));
@@ -1752,7 +2045,11 @@ impl PortfolioApp {
                                 Some(start) if amount > 0.0 && !target.is_empty() => {
                                     let save = move |this: &mut Self, target: String, _: String, window: &mut Window, cx: &mut Context<Self>| {
                                         let _ = this.db.add_plan(&target, amount, every, start, end, auto);
-                                        this.ok(format!("Recurring contribution scheduled: {} every {every} month(s) to {target}", eur(amount)));
+                                        let a = eur(amount);
+                                        this.ok(tf!(
+                                            "Recurring contribution scheduled: {a} every {every} month(s) to {target}",
+                                            "Aportación periódica programada: {a} cada {every} mes(es) a {target}"
+                                        ));
                                         this.plan_target.update(cx, |s, cx| s.set_value(target.clone(), window, cx));
                                         let new_isin = target != calc::PORTFOLIO && !this.histories.contains_key(&target);
                                         this.reload_local();
@@ -1766,14 +2063,23 @@ impl PortfolioApp {
                                         this.resolve_id_then(target, window, cx, save);
                                     }
                                 }
-                                _ => this.err(format!("Not scheduled: a valid target (ISIN, DGS or {}), amount and start date are required", calc::PORTFOLIO)),
+                                _ => {
+                                    let portfolio = calc::PORTFOLIO;
+                                    this.err(tf!(
+                                        "Not scheduled: a valid target (ISIN, DGS or {portfolio}), amount and start date are required",
+                                        "No programada: hacen falta un destino válido (ISIN, DGS o {portfolio}), un importe y una fecha de inicio"
+                                    ))
+                                }
                             }
                             cx.notify();
                         },
                     ))),
             )
             .child(plans_tbl)
-            .child(div().pt_2().text_sm().font_weight(FontWeight::BOLD).child("Upcoming contributions (12 months) and how to split them"))
+            .child(div().pt_2().text_sm().font_weight(FontWeight::BOLD).child(t!(
+                "Upcoming contributions (12 months) and how to split them",
+                "Próximas aportaciones (12 meses) y cómo repartirlas"
+            )))
             .child(cal);
 
         v_flex().gap_3().child(alloc).child(sim).child(plans).into_any_element()
@@ -1783,28 +2089,31 @@ impl PortfolioApp {
         let theme = cx.theme().clone();
         // ECB data
         let ecb = self.ecb.clone().unwrap_or_default();
-        let fmt = |x: &Option<(String, f64)>| x.as_ref().map(|(d, v)| format!("{}% ({d})", num(*v, 2))).unwrap_or("loading…".into());
+        let fmt = |x: &Option<(String, f64)>| {
+            x.as_ref().map(|(d, v)| format!("{} ({d})", pctn(*v, 2))).unwrap_or_else(|| t!("loading…", "cargando…").into())
+        };
         let ecb_box = self
-            .section("Official forecasts — European Central Bank (ECB Data Portal)", cx)
+            .section(t!("Official forecasts — European Central Bank (ECB Data Portal)", "Previsiones oficiales — Banco Central Europeo (ECB Data Portal)"), cx)
             .child(
                 h_flex()
                     .gap_3()
                     .flex_wrap()
-                    .child(self.card("ECB deposit facility rate", fmt(&ecb.deposit_rate), None, cx))
-                    .child(self.card("Expected inflation next year (SPF)", fmt(&ecb.inflation_1y), None, cx))
-                    .child(self.card("Long-term inflation (SPF)", fmt(&ecb.inflation_lt), None, cx))
-                    .child(self.card("Long-term real GDP growth (SPF)", fmt(&ecb.gdp_lt), None, cx)),
+                    .child(self.card(t!("ECB deposit facility rate", "Facilidad de depósito del BCE"), fmt(&ecb.deposit_rate), None, cx))
+                    .child(self.card(t!("Expected inflation next year (SPF)", "Inflación esperada el próximo año (SPF)"), fmt(&ecb.inflation_1y), None, cx))
+                    .child(self.card(t!("Long-term inflation (SPF)", "Inflación a largo plazo (SPF)"), fmt(&ecb.inflation_lt), None, cx))
+                    .child(self.card(t!("Long-term real GDP growth (SPF)", "Crecimiento real del PIB a largo plazo (SPF)"), fmt(&ecb.gdp_lt), None, cx)),
             )
-            .child(div().text_xs().text_color(theme.muted_foreground).child(
+            .child(div().text_xs().text_color(theme.muted_foreground).child(t!(
                 "SPF = ECB Survey of Professional Forecasters. Long-term inflation is used to express the result in today's euros; the deposit rate is the benchmark for cash (the cash return used in the simulation is set in “Fees & settings”).",
-            ));
+                "SPF = Encuesta del BCE a Expertos en Previsión Económica. La inflación a largo plazo se usa para expresar el resultado en euros de hoy; el tipo de depósito es la referencia para el efectivo (la rentabilidad del efectivo que usa la simulación se define en «Comisiones y ajustes»).",
+            )));
 
         // parameters
-        let mut hz = h_flex().gap_1().items_center().child(div().text_sm().mr_2().child("Horizon:"));
+        let mut hz = h_flex().gap_1().items_center().child(div().text_sm().mr_2().child(t!("Horizon:", "Horizonte:")));
         for y in [1u32, 3, 5, 10, 15, 20, 30] {
             let b = Button::new(SharedString::from(format!("hz-{y}")))
                 .small()
-                .label(format!("{y} year{}", if y == 1 { "" } else { "s" }))
+                .label(if y == 1 { t!("1 year", "1 año").to_string() } else { tf!("{y} years", "{y} años") })
                 .on_click(cx.listener(move |this, _, _, cx| {
                     this.horizon_years = y;
                     this.recompute_projection();
@@ -1817,15 +2126,30 @@ impl PortfolioApp {
             .items_end()
             .flex_wrap()
             .child(hz)
-            .child(Self::labeled("Expected annual return % (empty = 10-year historical)", &self.mu_override, 330.))
-            .child(Button::new("recalc").outline().label("Recalculate").on_click(cx.listener(|this, _, _, cx| {
+            .child(Self::labeled(
+                t!("Expected annual return % (empty = 10-year historical)", "Rentabilidad anual esperada % (vacío = histórico de 10 años)"),
+                &self.mu_override,
+                330.,
+            ))
+            .child(Button::new("recalc").outline().label(t!("Recalculate", "Recalcular")).on_click(cx.listener(|this, _, _, cx| {
                 this.recompute_projection();
                 cx.notify();
             })));
 
         // per-fund statistics
         let fw = [360., 120., 120., 120., 120.];
-        let mut ftbl = v_flex().child(row(&["Fund", "Current value", "Hist. CAGR", "Volatility", "Used"], &fw, true, &theme));
+        let mut ftbl = v_flex().child(row(
+            &[
+                t!("Fund", "Fondo"),
+                t!("Current value", "Valor actual"),
+                t!("Hist. CAGR", "TCAC hist."),
+                t!("Volatility", "Volatilidad"),
+                t!("Used", "Usada"),
+            ],
+            &fw,
+            true,
+            &theme,
+        ));
         for (f, st) in &self.fund_proj {
             ftbl = ftbl.child(
                 h_flex()
@@ -1835,7 +2159,14 @@ impl PortfolioApp {
                     .border_color(theme.border)
                     .child(cellv(format!("{} · {}", f.isin, self.names.get(&f.isin).map(|n| short(n, 30)).unwrap_or_default()), fw[0]))
                     .child(cellv(eur(f.value0), fw[1]))
-                    .child(cellv(st.map(|s| format!("{} ({:.0} y)", pct(s.cagr), s.years)).unwrap_or("—".into()), fw[2]))
+                    .child(cellv(
+                        st.map(|s| {
+                            let (c, y) = (pct(s.cagr), format!("{:.0}", s.years));
+                            tf!("{c} ({y} y)", "{c} ({y} a)")
+                        })
+                        .unwrap_or("—".into()),
+                        fw[2],
+                    ))
                     .child(cellv(pct(f.sigma), fw[3]))
                     .child(cellv(pct(f.mu), fw[4])),
             );
@@ -1846,7 +2177,7 @@ impl PortfolioApp {
         let mode_picker = h_flex()
             .gap_3()
             .items_center()
-            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child("Show:"))
+            .child(div().text_sm().font_weight(FontWeight::SEMIBOLD).child(t!("Show:", "Mostrar:")))
             .child(
                 RadioGroup::horizontal("proj-mode")
                     .selected_index(Some(if ex { 1 } else { 0 }))
@@ -1854,8 +2185,14 @@ impl PortfolioApp {
                         this.proj_ex_deposits = *ix == 1;
                         cx.notify();
                     }))
-                    .child(Radio::new("pm-all").label("Everything (funds, plans, deposits and cash)"))
-                    .child(Radio::new("pm-ex").label("Everything except deposits and cash (funds and plans only)")),
+                    .child(Radio::new("pm-all").label(t!(
+                        "Everything (funds, plans, deposits and cash)",
+                        "Todo (fondos, planes, depósitos y efectivo)"
+                    )))
+                    .child(Radio::new("pm-ex").label(t!(
+                        "Everything except deposits and cash (funds and plans only)",
+                        "Todo menos depósitos y efectivo (solo fondos y planes)"
+                    ))),
             );
         let mut out = v_flex().gap_3().child(ecb_box).child(params).child(mode_picker);
         if let Some(last) = view.last().cloned() {
@@ -1867,12 +2204,30 @@ impl PortfolioApp {
                 h_flex()
                     .gap_3()
                     .flex_wrap()
-                    .child(self.card(&format!("Initial capital + contributions by {}", last.date.format("%m/%Y")), eur(last.contributed), None, cx))
-                    .child(self.card("Pessimistic scenario (P10)", eur(last.p10), Some(self.pl_color(last.p10 - last.contributed, cx)), cx))
-                    .child(self.card("Central scenario (P50)", eur(last.p50), Some(self.pl_color(gain, cx)), cx))
-                    .child(self.card("Optimistic scenario (P90)", eur(last.p90), Some(theme.success), cx))
-                    .child(self.card("P50 in today's € (ECB inflation)", eur(real), None, cx))
-                    .child(self.card("P50 net profit after income tax", eur(gain - tax), Some(self.pl_color(gain - tax, cx)), cx)),
+                    .child(self.card(
+                        &{
+                            let by = crate::i18n::month_short(last.date);
+                            tf!("Initial capital + contributions by {by}", "Capital inicial + aportaciones hasta {by}")
+                        },
+                        eur(last.contributed),
+                        None,
+                        cx,
+                    ))
+                    .child(self.card(
+                        t!("Pessimistic scenario (P10)", "Escenario pesimista (P10)"),
+                        eur(last.p10),
+                        Some(self.pl_color(last.p10 - last.contributed, cx)),
+                        cx,
+                    ))
+                    .child(self.card(t!("Central scenario (P50)", "Escenario central (P50)"), eur(last.p50), Some(self.pl_color(gain, cx)), cx))
+                    .child(self.card(t!("Optimistic scenario (P90)", "Escenario optimista (P90)"), eur(last.p90), Some(theme.success), cx))
+                    .child(self.card(t!("P50 in today's € (ECB inflation)", "P50 en euros de hoy (inflación BCE)"), eur(real), None, cx))
+                    .child(self.card(
+                        t!("P50 net profit after income tax", "Beneficio neto P50 tras IRPF"),
+                        eur(gain - tax),
+                        Some(self.pl_color(gain - tax, cx)),
+                        cx,
+                    )),
             );
             let data = view.clone();
             let n = data.len();
@@ -1883,7 +2238,7 @@ impl PortfolioApp {
             let c4 = theme.muted_foreground;
             let chart = AreaChart::new(data)
                 .id("projection-chart")
-                .x(|p: &calc::ProjectionPoint| p.date.format("%m/%Y").to_string())
+                .x(|p: &calc::ProjectionPoint| crate::i18n::month_short(p.date))
                 .y(|p: &calc::ProjectionPoint| p.p90)
                 .stroke(c2)
                 .fill(c2.opacity(0.10))
@@ -1904,20 +2259,30 @@ impl PortfolioApp {
                         .gap_0p5()
                         .text_xs()
                         .text_color(fg)
-                        .child(div().font_weight(FontWeight::BOLD).child(month_year(p.date)))
-                        .child(div().text_color(c2).child(format!("Optimistic P90: {}", eur(p.p90))))
-                        .child(div().text_color(c1).child(format!("Central P50: {}", eur(p.p50))))
-                        .child(div().text_color(c3).child(format!("Pessimistic P10: {}", eur(p.p10))))
-                        .child(div().child(format!("Expected value: {}", eur(p.expected))))
-                        .child(div().text_color(c4).child(format!("Capital + contributions: {}", eur(p.contributed))))
-                        .child(div().child(format!("P50 profit: {}", eur(p.p50 - p.contributed))))
+                        .child(div().font_weight(FontWeight::BOLD).child(crate::i18n::month_year(p.date)))
+                        .child(div().text_color(c2).child(format!("{}: {}", t!("Optimistic P90", "Optimista P90"), eur(p.p90))))
+                        .child(div().text_color(c1).child(format!("{}: {}", t!("Central P50", "Central P50"), eur(p.p50))))
+                        .child(div().text_color(c3).child(format!("{}: {}", t!("Pessimistic P10", "Pesimista P10"), eur(p.p10))))
+                        .child(div().child(format!("{}: {}", t!("Expected value", "Valor esperado"), eur(p.expected))))
+                        .child(div().text_color(c4).child(format!(
+                            "{}: {}",
+                            t!("Capital + contributions", "Capital + aportaciones"),
+                            eur(p.contributed)
+                        )))
+                        .child(div().child(format!("{}: {}", t!("P50 profit", "Beneficio P50"), eur(p.p50 - p.contributed))))
                 });
             out = out.child(
                 self.section(
                     if ex {
-                        "Simulation of funds and pension plans (excluding deposits and cash) with scheduled contributions"
+                        t!(
+                            "Simulation of funds and pension plans (excluding deposits and cash) with scheduled contributions",
+                            "Simulación de fondos y planes de pensiones (sin depósitos ni efectivo) con las aportaciones programadas"
+                        )
                     } else {
-                        "Simulation of total wealth (funds + plans + deposits + cash + scheduled contributions)"
+                        t!(
+                            "Simulation of total wealth (funds + plans + deposits + cash + scheduled contributions)",
+                            "Simulación del patrimonio total (fondos + planes + depósitos + efectivo + aportaciones programadas)"
+                        )
                     },
                     cx,
                 )
@@ -1925,20 +2290,29 @@ impl PortfolioApp {
                         h_flex()
                             .gap_4()
                             .text_xs()
-                            .child(div().text_color(c2).child("■ P90 optimistic"))
-                            .child(div().text_color(c1).child("■ P50 central"))
-                            .child(div().text_color(c3).child("■ P10 pessimistic"))
-                            .child(div().text_color(c4).child("■ Initial capital + contributions")),
+                            .child(div().text_color(c2).child(t!("■ P90 optimistic", "■ P90 optimista")))
+                            .child(div().text_color(c1).child(t!("■ P50 central", "■ P50 central")))
+                            .child(div().text_color(c3).child(t!("■ P10 pessimistic", "■ P10 pesimista")))
+                            .child(div().text_color(c4).child(t!("■ Initial capital + contributions", "■ Capital inicial + aportaciones"))),
                     )
                     .child(div().h(px(420.)).w_full().child(chart))
-                    .child(div().text_xs().text_color(theme.muted_foreground).child(format!(
-                        "Monte Carlo with 1,000 monthly paths using each fund's historical return (CAGR) and volatility (max. 10 years; 0.8 correlation between funds), net of purchase fees, custody fees and other costs. Each contribution to {} is split on every path according to the target allocation, rebalancing against the simulated values at that moment and respecting the pension plans' annual cap (whatever does not fit stays as cash). Deposits grow to their net value at maturity and then become cash, which earns the rate set in “Fees & settings”. Past performance does not guarantee future returns.",
-                        calc::PORTFOLIO
-                    ))),
+                    .child(div().text_xs().text_color(theme.muted_foreground).child({
+                        let (paths, corr) = (num(1000.0, 0), num(0.8, 1));
+                        let portfolio = calc::PORTFOLIO;
+                        tf!(
+                            "Monte Carlo with {paths} monthly paths using each fund's historical return (CAGR) and volatility (max. 10 years; {corr} correlation between funds), net of purchase fees, custody fees and other costs. Each contribution to {portfolio} is split on every path according to the target allocation, rebalancing against the simulated values at that moment and respecting the pension plans' annual cap (whatever does not fit stays as cash). Deposits grow to their net value at maturity and then become cash, which earns the rate set in “Fees & settings”. Past performance does not guarantee future returns.",
+                            "Monte Carlo con {paths} trayectorias mensuales usando la rentabilidad histórica (TCAC) y la volatilidad de cada fondo (máx. 10 años; correlación de {corr} entre fondos), descontadas las comisiones de compra, de custodia y otros gastos. Cada aportación a {portfolio} (la cartera) se reparte en cada trayectoria según el reparto objetivo, rebalanceando frente a los valores simulados en ese momento y respetando el límite anual de los planes de pensiones (lo que no cabe queda como efectivo). Los depósitos crecen hasta su valor neto al vencimiento y después pasan a efectivo, que rinde el tipo definido en «Comisiones y ajustes». Las rentabilidades pasadas no garantizan rentabilidades futuras."
+                        )
+                    })),
             );
             // yearly table
             let yw = [100., 150., 150., 150., 150., 150.];
-            let mut ytbl = v_flex().child(row(&["Date", "Contributed", "P10", "P50", "P90", "Expected"], &yw, true, &theme));
+            let mut ytbl = v_flex().child(row(
+                &[t!("Date", "Fecha"), t!("Contributed", "Aportado"), "P10", "P50", "P90", t!("Expected", "Esperado")],
+                &yw,
+                true,
+                &theme,
+            ));
             for p in view.iter().step_by(12).skip(1).chain(std::iter::once(&last)) {
                 ytbl = ytbl.child(
                     h_flex()
@@ -1946,7 +2320,7 @@ impl PortfolioApp {
                         .text_sm()
                         .border_b_1()
                         .border_color(theme.border)
-                        .child(cellv(p.date.format("%m/%Y").to_string(), yw[0]))
+                        .child(cellv(crate::i18n::month_short(p.date), yw[0]))
                         .child(cellv(eur(p.contributed), yw[1]))
                         .child(cellv(eur(p.p10), yw[2]))
                         .child(cellv(eur(p.p50), yw[3]))
@@ -1955,35 +2329,71 @@ impl PortfolioApp {
                 );
             }
             out = out.child(
-                self.section(if ex { "Forecast yearly evolution (excluding deposits and cash)" } else { "Forecast yearly evolution (everything)" }, cx)
+                self.section(
+                    if ex {
+                        t!(
+                            "Forecast yearly evolution (excluding deposits and cash)",
+                            "Evolución anual prevista (sin depósitos ni efectivo)"
+                        )
+                    } else {
+                        t!("Forecast yearly evolution (everything)", "Evolución anual prevista (todo)")
+                    },
+                    cx,
+                )
                     .child(ytbl),
             );
         }
-        out.child(self.section("Assumptions per fund", cx).child(ftbl)).into_any_element()
+        out.child(self.section(t!("Assumptions per fund", "Hipótesis por fondo"), cx).child(ftbl)).into_any_element()
     }
 
     fn render_settings_tab(&mut self, cx: &mut Context<Self>) -> AnyElement {
         let theme = cx.theme().clone();
         let apply = self.settings.apply_cgt;
+        let lang_ix = crate::i18n::Lang::ALL.iter().position(|l| *l == crate::i18n::lang()).unwrap_or(0);
         v_flex()
             .gap_3()
             .child(
-                self.section("Simulated fees and costs", cx)
+                // always bilingual, so anyone can find it
+                self.section("Language / Idioma", cx)
+                    .child(
+                        RadioGroup::horizontal("lang")
+                            .selected_index(Some(lang_ix))
+                            .on_click(cx.listener(|this, ix: &usize, window, cx| {
+                                if let Some(l) = crate::i18n::Lang::ALL.get(*ix) {
+                                    this.set_language(*l, window, cx);
+                                }
+                            }))
+                            .children(
+                                crate::i18n::Lang::ALL
+                                    .iter()
+                                    .map(|l| Radio::new(SharedString::from(format!("lang-{}", l.code()))).label(l.native_name())),
+                            ),
+                    )
+                    .child(div().text_xs().text_color(theme.muted_foreground).child(t!(
+                        "Applies to the interface and to the generated reports.",
+                        "Se aplica a la interfaz y a los informes generados."
+                    ))),
+            )
+            .child(
+                self.section(t!("Simulated fees and costs", "Comisiones y gastos simulados"), cx)
                     .child(
                         h_flex()
                             .gap_3()
                             .items_end()
                             .flex_wrap()
-                            .child(Self::labeled("Purchase fee %", &self.set_fee_pct, 170.))
-                            .child(Self::labeled("Fixed fee per purchase €", &self.set_fee_fixed, 190.))
-                            .child(Self::labeled("Annual custody fee %", &self.set_custody, 150.))
-                            .child(Self::labeled("Other annual costs €", &self.set_other, 170.))
-                            .child(Self::labeled("Deposit withholding tax %", &self.set_wh, 170.))
-                            .child(Self::labeled("Cash return % per year", &self.set_cash_rate, 230.)),
+                            .child(Self::labeled(t!("Purchase fee %", "Comisión de compra %"), &self.set_fee_pct, 170.))
+                            .child(Self::labeled(t!("Fixed fee per purchase €", "Comisión fija por compra €"), &self.set_fee_fixed, 190.))
+                            .child(Self::labeled(t!("Annual custody fee %", "Custodia anual %"), &self.set_custody, 150.))
+                            .child(Self::labeled(t!("Other annual costs €", "Otros gastos anuales €"), &self.set_other, 170.))
+                            .child(Self::labeled(t!("Deposit withholding tax %", "Retención de depósitos %"), &self.set_wh, 170.))
+                            .child(Self::labeled(t!("Cash return % per year", "Rentabilidad del efectivo % anual"), &self.set_cash_rate, 230.)),
                     )
                     .child(
                         Checkbox::new("cgt")
-                            .label("Estimate Spanish savings tax (IRPF) on capital gains (savings scale: 19%–30%)")
+                            .label(t!(
+                                "Estimate Spanish savings tax (IRPF) on capital gains (savings scale: 19%–30%)",
+                                "Estimar el IRPF (base del ahorro) sobre las ganancias patrimoniales (escala del ahorro: 19 %–30 %)"
+                            ))
                             .checked(apply)
                             .on_click(cx.listener(|this, v: &bool, _, cx| {
                                 this.settings.apply_cgt = *v;
@@ -1995,24 +2405,33 @@ impl PortfolioApp {
                     .child(h_flex().child(
                         Button::new("save-settings")
                             .primary()
-                            .label("Save settings")
+                            .label(t!("Save settings", "Guardar ajustes"))
                             .on_click(cx.listener(|this, _, _, cx| this.save_settings(cx))),
                     ))
-                    .child(div().text_xs().text_color(theme.muted_foreground).child(
+                    .child(div().text_xs().text_color(theme.muted_foreground).child(t!(
                         "Cash return: the rate your account pays (0 if it pays no interest); the forecast uses it for cash and for deposit money once deposits mature. The purchase fee is applied to every purchase/contribution (unless you enter a specific one). The custody fee accrues daily on the cost of each purchase. Funds' ongoing charges (TER) are already included in their net asset value.",
-                    )),
+                        "Rentabilidad del efectivo: el tipo que paga tu cuenta (0 si no remunera); la previsión lo usa para el efectivo y para el dinero de los depósitos cuando vencen. La comisión de compra se aplica a cada compra/aportación (salvo que indiques una concreta). La custodia se devenga a diario sobre el coste de cada compra. Los gastos corrientes de los fondos (TER) ya están incluidos en su valor liquidativo.",
+                    ))),
             )
             .child(
-                self.section("Database", cx)
-                    .child(div().text_sm().child(format!("SQLite database in use: {}", self.db_file.display())))
+                self.section(t!("Database", "Base de datos"), cx)
+                    .child(div().text_sm().child({
+                        let file = self.db_file.display();
+                        tf!("SQLite database in use: {file}", "Base de datos SQLite en uso: {file}")
+                    }))
                     .child(div().text_xs().text_color(theme.muted_foreground).child(
                         if self.db_file == crate::db::default_db_path() {
-                            "This is the default location (next to the application).".to_string()
+                            t!(
+                                "This is the default location (next to the application).",
+                                "Es la ubicación por defecto (junto a la aplicación)."
+                            )
+                            .to_string()
                         } else {
-                            format!(
-                                "Chosen by you; remembered in {} next to the application. Default location: {}",
-                                crate::db::LOCATION_FILE,
-                                crate::db::default_db_path().display()
+                            let (conf, def) = (crate::db::LOCATION_FILE, crate::db::default_db_path());
+                            let def = def.display();
+                            tf!(
+                                "Chosen by you; remembered in {conf} next to the application. Default location: {def}",
+                                "Elegida por ti; se recuerda en {conf} junto a la aplicación. Ubicación por defecto: {def}"
                             )
                         },
                     ))
@@ -2023,22 +2442,28 @@ impl PortfolioApp {
                             .child(
                                 Button::new("db-open")
                                     .icon(IconName::FolderOpen)
-                                    .label("Open database…")
-                                    .tooltip("Use an existing .db file (e.g. one kept in a synced folder)")
+                                    .label(t!("Open database…", "Abrir base de datos…"))
+                                    .tooltip(t!(
+                                        "Use an existing .db file (e.g. one kept in a synced folder)",
+                                        "Usar un archivo .db existente (p. ej. uno guardado en una carpeta sincronizada)"
+                                    ))
                                     .on_click(cx.listener(|this, _, window, cx| this.choose_db(false, window, cx))),
                             )
                             .child(
                                 Button::new("db-new")
                                     .icon(IconName::Plus)
-                                    .label("New database…")
-                                    .tooltip("Create an empty database in the folder you choose")
+                                    .label(t!("New database…", "Nueva base de datos…"))
+                                    .tooltip(t!(
+                                        "Create an empty database in the folder you choose",
+                                        "Crear una base de datos vacía en la carpeta que elijas"
+                                    ))
                                     .on_click(cx.listener(|this, _, window, cx| this.choose_db(true, window, cx))),
                             )
                             .when(self.db_file != crate::db::default_db_path(), |d| {
                                 d.child(
                                     Button::new("db-default")
                                         .ghost()
-                                        .label("Back to the default location")
+                                        .label(t!("Back to the default location", "Volver a la ubicación por defecto"))
                                         .on_click(cx.listener(|this, _, window, cx| {
                                             let p = crate::db::default_db_path();
                                             this.switch_db(p, window, cx)
@@ -2046,23 +2471,13 @@ impl PortfolioApp {
                                 )
                             }),
                     )
-                    .child(div().text_xs().text_color(theme.muted_foreground).child(
+                    .child(div().text_xs().text_color(theme.muted_foreground).child(t!(
                         "Switching databases does not copy or delete anything: the current file stays where it is. Close the app before copying a database file elsewhere.",
-                    )),
+                        "Cambiar de base de datos no copia ni borra nada: el archivo actual se queda donde está. Cierra la aplicación antes de copiar un archivo de base de datos a otro sitio.",
+                    ))),
             )
             .into_any_element()
     }
-}
-
-// ------------------------------------------------------------ date formatting
-/// "Monday, 8 December 2026"
-fn long_date(d: NaiveDate) -> String {
-    d.format("%A, %-d %B %Y").to_string()
-}
-
-/// "December 2026"
-fn month_year(d: NaiveDate) -> String {
-    d.format("%B %Y").to_string()
 }
 
 // ------------------------------------------------------------ table helpers
@@ -2156,14 +2571,17 @@ impl Render for PortfolioApp {
                                     .button(
                                         Button::new("report-pdf")
                                             .icon(IconName::FileDown)
-                                            .label("PDF report")
+                                            .label(t!("PDF report", "Informe PDF"))
                                             .loading(self.report_busy)
-                                            .tooltip("Generates a PDF with a full summary of returns, portfolio analysis and outlook. Use the arrow to choose another format.")
+                                            .tooltip(t!(
+                                                "Generates a PDF with a full summary of returns, portfolio analysis and outlook. Use the arrow to choose another format.",
+                                                "Genera un PDF con un resumen completo de rentabilidades, análisis de la cartera y perspectivas. Usa la flecha para elegir otro formato."
+                                            ))
                                             .on_click(cx.listener(|this, _, _, cx| this.generate_report(crate::report::ReportFormat::Pdf, cx))),
                                     )
-                                    .menu_accessibility_label("Report format")
+                                    .menu_accessibility_label(t!("Report format", "Formato del informe"))
                                     .dropdown_menu(move |menu, _, _| {
-                                        let mut menu = menu.label("Generate report as");
+                                        let mut menu = menu.label(t!("Generate report as", "Generar informe como"));
                                         for f in crate::report::ReportFormat::ALL {
                                             let weak = weak.clone();
                                             menu = menu.item(PopupMenuItem::new(f.menu_label()).on_click(move |_, _, cx| {
@@ -2178,7 +2596,11 @@ impl Render for PortfolioApp {
                                     .small()
                                     .ghost()
                                     .icon(if theme.is_dark() { IconName::Sun } else { IconName::Moon })
-                                    .tooltip(if theme.is_dark() { "Switch to light mode" } else { "Switch to dark mode" })
+                                    .tooltip(if theme.is_dark() {
+                                        t!("Switch to light mode", "Cambiar a tema claro")
+                                    } else {
+                                        t!("Switch to dark mode", "Cambiar a tema oscuro")
+                                    })
                                     .on_click(cx.listener(|this, _, window, cx| this.toggle_theme(window, cx))),
                             )
                             .child(
@@ -2186,7 +2608,7 @@ impl Render for PortfolioApp {
                                     .small()
                                     .primary()
                                     .icon(IconName::RefreshCw)
-                                    .label("Refresh")
+                                    .label(t!("Refresh", "Actualizar"))
                                     .loading(self.pending > 0)
                                     .on_click(cx.listener(|this, _, _, cx| this.refresh_remote(cx))),
                             ),
@@ -2203,7 +2625,7 @@ impl Render for PortfolioApp {
                         this.scroll.set_offset(point(px(0.), px(0.)));
                         cx.notify();
                     }))
-                    .children(TABS.iter().map(|t| Tab::new().label(*t))),
+                    .children(tab_names().into_iter().map(|t| Tab::new().label(t))),
             )
             .when_some(self.notice.clone(), |d, (is_ok, msg)| {
                 let (bg, fg) = if is_ok {
@@ -2253,5 +2675,32 @@ impl Render for PortfolioApp {
                     .p_4()
                     .child(content),
             )
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    // not `super::*`: gpui's prelude exports its own `test` attribute
+    use super::{pctn, tab_names, term_label};
+    use crate::i18n::{Lang, with_lang};
+
+    #[test]
+    fn helpers_follow_the_language() {
+        with_lang(Lang::Es, || {
+            assert_eq!(tab_names()[0], "Gráfico");
+            assert_eq!(tab_names()[6], "Comisiones y ajustes");
+            assert_eq!(term_label(1), "1 mes");
+            assert_eq!(term_label(6), "6 meses");
+            assert_eq!(term_label(12), "1 año");
+            assert_eq!(pctn(2.5, 2), "2,50 %");
+            assert_eq!(pctn(1234.5, 1), "1.234,5 %");
+        });
+        with_lang(Lang::En, || {
+            assert_eq!(tab_names()[1], "Portfolio");
+            assert_eq!(tab_names()[4], "Contributions & allocation");
+            assert_eq!(term_label(3), "3 months");
+            assert_eq!(term_label(12), "1 year");
+            assert_eq!(pctn(2.5, 2), "2.50%");
+        });
     }
 }

@@ -70,8 +70,8 @@ impl ReportFormat {
         match self {
             ReportFormat::Pdf => "PDF (.pdf)",
             ReportFormat::Docx => "Word (.docx)",
-            ReportFormat::Html => "Web page (.html)",
-            ReportFormat::Xlsx => "Excel workbook (.xlsx)",
+            ReportFormat::Html => t!("Web page (.html)", "Página web (.html)"),
+            ReportFormat::Xlsx => t!("Excel workbook (.xlsx)", "Libro de Excel (.xlsx)"),
         }
     }
     pub fn ext(self) -> &'static str {
@@ -104,15 +104,17 @@ pub fn write(input: &ReportInput, format: ReportFormat, path: &Path) -> Result<(
     crate::i18n::with_lang(input.lang, || write_report(&build(input), format, path))
 }
 
-/// Writes an already built report.
+/// Writes an already built report (in the language it was built in).
 pub fn write_report(report: &model::Report, format: ReportFormat, path: &Path) -> Result<()> {
-    match format {
-        ReportFormat::Pdf => pdf::render(report, path),
-        ReportFormat::Html => html::render(report, path),
-        ReportFormat::Docx => docx::render(report, path),
-        ReportFormat::Xlsx => xlsx::render(report, path),
-    }
-    .with_context(|| format!("{} report", format.label()))
+    crate::i18n::with_lang(report.lang, || {
+        match format {
+            ReportFormat::Pdf => pdf::render(report, path),
+            ReportFormat::Html => html::render(report, path),
+            ReportFormat::Docx => docx::render(report, path),
+            ReportFormat::Xlsx => xlsx::render(report, path),
+        }
+        .with_context(|| format!("{} report", format.label()))
+    })
 }
 
 /// Opens a file with the system's default application.
@@ -134,9 +136,11 @@ mod tests {
     use crate::calc;
     use chrono::Datelike;
 
-    /// Writes the report in every format to `<temp>/<stem>.<ext>` and checks the magic bytes.
+    /// Writes the report in every format to `<temp>/<stem>.<ext>` (in `input.lang`) and checks
+    /// the magic bytes.
     fn write_all(input: &ReportInput, stem: &str) -> Vec<PathBuf> {
-        let report = build(input);
+        let report = crate::i18n::with_lang(input.lang, || build(input));
+        assert_eq!(report.lang, input.lang);
         let mut out = vec![];
         for f in ReportFormat::ALL {
             let p = std::env::temp_dir().join(format!("{stem}.{}", f.ext()));
@@ -268,7 +272,7 @@ mod tests {
             months: 120,
             paths: 1000,
         });
-        let input = ReportInput {
+        let mut input = ReportInput {
             positions,
             purchases,
             deposits,
@@ -286,8 +290,11 @@ mod tests {
             rates: db.load_cache("rates"),
             lang: Default::default(),
         };
-        for p in write_all(&input, "mpa-report-real") {
-            println!("report: {}", p.display());
+        for lang in crate::i18n::Lang::ALL {
+            input.lang = lang;
+            for p in write_all(&input, &format!("mpa-report-real-{}", lang.code())) {
+                println!("report: {}", p.display());
+            }
         }
     }
 
@@ -428,15 +435,58 @@ mod tests {
             fund_proj: vec![],
             horizon_years: 10,
         };
-        let report = build(&input);
-        let titles: Vec<String> = report.sections().into_iter().map(|s| s.1).collect();
-        for t in ["5. Fund and plan factsheets", "9. Interest-rate outlook: ECB and Federal Reserve", "11. Methodology and disclaimer"] {
-            assert!(titles.iter().any(|x| x == t), "missing section {t}: {titles:?}");
+        use crate::i18n::{Lang, with_lang};
+        let expected = |lang: Lang| -> [&'static str; 4] {
+            match lang {
+                Lang::En => [
+                    "1. Executive summary",
+                    "5. Fund and plan factsheets",
+                    "9. Interest-rate outlook: ECB and Federal Reserve",
+                    "11. Methodology and disclaimer",
+                ],
+                Lang::Es => [
+                    "1. Resumen ejecutivo",
+                    "5. Fichas de fondos y planes",
+                    "9. Previsión de tipos de interés: BCE y Reserva Federal",
+                    "11. Metodología y aviso legal",
+                ],
+            }
+        };
+        let mut input = input;
+        for lang in Lang::ALL {
+            input.lang = lang;
+            let report = with_lang(lang, || build(&input));
+            let titles: Vec<String> = report.sections().into_iter().map(|s| s.1).collect();
+            for t in expected(lang) {
+                assert!(titles.iter().any(|x| x == t), "missing section {t}: {titles:?}");
+            }
+            let stem = format!("mpa-test-report-{}", lang.code());
+            let files = write_all(&input, &stem);
+            assert!(std::fs::metadata(&files[0]).unwrap().len() > 10_000);
+            let html = std::fs::read_to_string(std::env::temp_dir().join(format!("{stem}.html"))).unwrap();
+            assert!(html.contains("<svg") && html.contains("id=\"rates\"") && html.contains("Sortino"));
+            assert!(html.contains(&format!("<html lang=\"{}\">", lang.code())));
+            let docx = with_lang(lang, || docx::to_xml(&report)).unwrap();
+            let doc_xml = String::from_utf8_lossy(&docx.document).into_owned();
+            let footer = String::from_utf8_lossy(&docx.footers[0]).into_owned();
+            match lang {
+                Lang::En => {
+                    assert!(html.contains("Executive summary") && html.contains("Contents") && !html.contains("Resumen ejecutivo"));
+                    assert!(doc_xml.contains("Executive summary") && footer.contains("Page"));
+                }
+                Lang::Es => {
+                    for s in ["Resumen ejecutivo", "Índice", "Patrimonio total", "Datos clave", "Gastos corrientes", "Irlanda", "diciembre de 2026", "Desv. típica"] {
+                        assert!(html.contains(s), "Spanish HTML lacks {s}");
+                    }
+                    for s in ["Executive summary", "Key facts", "Contents", "Ongoing charge", "Since inception", "Deposit facility"] {
+                        assert!(!html.contains(s), "Spanish HTML still has {s}");
+                    }
+                    assert!(html.contains("0,20\u{a0}%") && html.contains("\u{a0}€"), "Spanish number formats");
+                    assert!(doc_xml.contains("Resumen ejecutivo") && footer.contains("Página"));
+                    assert!(String::from_utf8_lossy(&docx.styles).contains("es-ES"));
+                }
+            }
         }
-        let files = write_all(&input, "mpa-test-report");
-        assert!(std::fs::metadata(&files[0]).unwrap().len() > 10_000);
-        let html = std::fs::read_to_string(std::env::temp_dir().join("mpa-test-report.html")).unwrap();
-        assert!(html.contains("<svg") && html.contains("id=\"rates\"") && html.contains("Sortino"));
         let empty = ReportInput {
             positions: vec![],
             purchases: vec![],
@@ -446,10 +496,11 @@ mod tests {
             histories: BTreeMap::new(),
             fund_info: BTreeMap::new(),
             rates: None,
-            lang: Default::default(),
+            lang: Lang::En,
             ..input
         };
-        write_all(&empty, "mpa-test-empty");
+        write_all(&empty, "mpa-test-empty-en");
+        write_all(&ReportInput { lang: Lang::Es, ..empty }, "mpa-test-empty-es");
     }
 
     #[test]

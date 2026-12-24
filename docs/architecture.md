@@ -15,6 +15,7 @@ my-portfolio-analysis/
 │   └── install-linux.sh      # Per-user install with launcher and icon
 └── src/
     ├── main.rs               # GPUI startup, window and graphics backend
+    ├── i18n.rs               # Language (English/Spanish): t!/tf! macros, dates, month names
     ├── app.rs                # UI: state, tabs and events
     ├── calc.rs               # Pure financial calculations and fund ratios (with tests)
     ├── data.rs               # Prices (FT, justETF, DGS plans), factsheets, ECB and Fed data
@@ -151,6 +152,29 @@ outlook, chart) is cleared, `reload_local()` runs and a Refresh starts. Nothing 
   edges (`Root` wraps the view in `window_border`). This way it also works on GNOME/Wayland, which
   does not draw server-side decorations.
 - The theme is switched with `Theme::change(ThemeMode::…)` and saved in `settings.theme`.
+
+## Language (i18n)
+
+The interface and the reports are bilingual (English / Spanish) without translation files: each
+visible text is written with both versions side by side in `src/i18n.rs`'s macros,
+`t!("Portfolio", "Cartera")` (a `&'static str`) and `tf!("{n} units", "{n} participaciones")` (like
+`format!`). The current language is a process-wide value (`i18n::set_lang`), chosen in *Fees &
+settings* and stored in `settings.language` (default: `i18n::system_lang()` from `LC_ALL` /
+`LC_MESSAGES` / `LANG`). `i18n::with_lang(lang, f)` sets a thread-local override: the report is
+built and rendered inside `with_lang(ReportInput.lang, …)` on a background thread, and tests use it
+so they never depend on the global value.
+
+- Formatting follows the language: `calc::eur`/`num`/`pct` (`€1,234.56` / `1.234,56 €`),
+  `i18n::date`, `month_short`, `long_date`, `month_year`. Parsing (`calc::parse_num`,
+  `parse_date`) accepts both conventions in either language.
+- Everything translated is computed at render time; on a language change
+  `PortfolioApp::set_language` saves the setting, re-sets the input placeholders
+  (`apply_language`) and re-renders.
+- Data downloaded with English labels (factsheet facts, ECB rate names) is cached as is and
+  translated by `report/build.rs` when the report is in Spanish. Database keys and stored values
+  (e.g. the `PORTFOLIO` plan target) never change with the language.
+- Spanish XLSX output uses Spanish number formats (`#,##0.00 "€"`, `dd/mm/yyyy`) and sheet names;
+  DOCX and HTML carry the language tag (`es-ES` / `en-GB`, `lang="es"`).
 
 ## Report
 

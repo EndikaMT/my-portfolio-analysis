@@ -130,7 +130,10 @@ pub fn check_portfolio_db(path: &std::path::Path) -> Result<()> {
     if tables.is_empty() || ours {
         Ok(())
     } else {
-        anyhow::bail!("it is an SQLite file but not a My Portfolio Analysis database")
+        anyhow::bail!(t!(
+            "it is an SQLite file but not a My Portfolio Analysis database",
+            "es un archivo SQLite, pero no una base de datos de My Portfolio Analysis"
+        ))
     }
 }
 

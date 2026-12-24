@@ -69,7 +69,7 @@ Application buttons:
 ## Report
 
 The report is generated from the data currently on screen, so it is a good idea to press **Refresh**
-first. It is saved as `reports/Portfolio-report-YYYY-MM-DD_HHMM.<ext>` in the application folder
+first. It is saved as `reports/Portfolio-report-YYYY-MM-DD_HHMM.<ext>` (`Informe-cartera-…` in Spanish) in the application folder
 (next to the executable, or the project root with `cargo run`) and opened automatically.
 
 | Format | Menu entry | Good for |
@@ -362,6 +362,23 @@ The simulation includes:
 
 ## Fees & settings
 
+### Language
+
+The **Language / Idioma** section at the top switches between **English** and **Español**. The
+change is immediate (no restart) and applies to the whole interface and to every report generated
+afterwards, in all four formats. It also changes how numbers and dates are shown:
+
+| Language | Amounts | Percentages | Dates | Report file name |
+|---|---|---|---|---|
+| English | `€1,234.56` | `12.34%` | `2026-03-16` | `Portfolio-report-…` |
+| Español | `1.234,56 €` | `12,34 %` | `16/03/2026` | `Informe-cartera-…` |
+
+The choice is saved in the database (`language` setting). Until you choose one, the app follows the
+operating system's language (Spanish if it is Spanish, English otherwise). Input fields accept both
+number and date formats whatever the language.
+
+### Simulated fees and costs
+
 The **Simulated fees and costs** section:
 
 | Setting | Effect |
@@ -409,7 +426,8 @@ folder of the application folder, whichever database is open.
 - **Numbers**: `1234.56`, `1,234.56`, `1234,56` and `1.234,56` are all valid. A single comma with no
   dot is read as a decimal comma. The `€` and `%` symbols are ignored.
 - **Dates**: `YYYY-MM-DD` (as displayed), `DD/MM/YYYY` or `DD-MM-YYYY`.
-- **Display**: amounts are shown as `€1,234.56` and percentages as `12.34%`.
+- **Display**: in English amounts are shown as `€1,234.56`, percentages as `12.34%` and dates as
+  `YYYY-MM-DD`; in Spanish as `1.234,56 €`, `12,34 %` and `DD/MM/YYYY` (see [Language](#language)).
 
 ## Backups
 

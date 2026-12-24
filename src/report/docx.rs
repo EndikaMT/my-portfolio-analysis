@@ -33,7 +33,7 @@ fn heading_style(id: &str, name: &str, size: usize, color: &str, level: usize, b
 }
 
 fn run(text: &str) -> Run {
-    Run::new().add_text(text)
+    Run::new().add_text(keep_units(text))
 }
 
 fn cell_para(c: &Cell, align: Align, bold: bool) -> Paragraph {
@@ -166,8 +166,14 @@ pub fn to_docx(r: &Report) -> Result<Docx> {
     let fonts = RunFonts::new().ascii(FONT).hi_ansi(FONT).cs(FONT).east_asia(FONT);
     let footer = Footer::new().add_paragraph(
         Paragraph::new()
-            .add_run(run(&format!("{} · Portfolio report · {} · Page ", r.title, r.generated)).size(14).color(MUTED.hex()))
+            .add_run(
+                run(&format!("{} · {} · {} · {} ", r.title, t!("Portfolio report", "Informe de cartera"), r.generated, t!("Page", "Página")))
+                    .size(14)
+                    .color(MUTED.hex()),
+            )
             .add_page_num(PageNum::new())
+            .add_run(run(t!(" of ", " de ")).size(14).color(MUTED.hex()))
+            .add_num_pages(NumPages::new())
             .size(14)
             .color(MUTED.hex())
             .align(AlignmentType::Right),
@@ -205,7 +211,11 @@ pub fn to_docx(r: &Report) -> Result<Docx> {
         .add_paragraph(Paragraph::new().style("Subtitle").add_run(run(&r.subtitle)))
         .add_paragraph(
             Paragraph::new()
-                .add_run(run(&format!("Generated on {} · prices at the latest available quote", r.generated)).size(16).color(MUTED.hex())),
+                .add_run(
+                    run(&tf!("Generated on {} · prices at the latest available quote", "Generado el {} · precios a la última cotización disponible", r.generated))
+                        .size(16)
+                        .color(MUTED.hex()),
+                ),
         );
 
     let mut bm = 0usize;
@@ -248,9 +258,22 @@ pub fn to_docx(r: &Report) -> Result<Docx> {
     Ok(doc)
 }
 
+/// Builds the package XML, tagging the default run language (spell checking, hyphenation).
+pub fn to_xml(r: &Report) -> Result<XMLDocx> {
+    let mut x = to_docx(r)?.build();
+    let tag = t!("en-GB", "es-ES");
+    let styles = String::from_utf8_lossy(&x.styles).into_owned();
+    if let Some(i) = styles.find("</w:rPr></w:rPrDefault>") {
+        let mut s = styles;
+        s.insert_str(i, &format!("<w:lang w:val=\"{tag}\" w:eastAsia=\"{tag}\" w:bidi=\"ar-SA\" />"));
+        x.styles = s.into_bytes();
+    }
+    Ok(x)
+}
+
 pub fn render(r: &Report, path: &Path) -> Result<()> {
-    let doc = to_docx(r)?;
+    let x = to_xml(r)?;
     let f = std::fs::File::create(path).with_context(|| format!("could not create {}", path.display()))?;
-    doc.build().pack(f).map_err(|e| anyhow::anyhow!("error writing the DOCX: {e}"))?;
+    x.pack(f).map_err(|e| anyhow::anyhow!("error writing the DOCX: {e}"))?;
     Ok(())
 }

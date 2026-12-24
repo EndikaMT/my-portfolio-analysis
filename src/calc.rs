@@ -48,14 +48,14 @@ impl Range {
     ];
     pub fn label(self) -> &'static str {
         match self {
-            Range::All => "All",
-            Range::Y10 => "10 years",
-            Range::Y5 => "5 years",
-            Range::Y3 => "3 years",
-            Range::Y2 => "2 years",
-            Range::Y1 => "1 year",
-            Range::M6 => "6 months",
-            Range::M1 => "1 month",
+            Range::All => t!("All", "Todo"),
+            Range::Y10 => t!("10 years", "10 años"),
+            Range::Y5 => t!("5 years", "5 años"),
+            Range::Y3 => t!("3 years", "3 años"),
+            Range::Y2 => t!("2 years", "2 años"),
+            Range::Y1 => t!("1 year", "1 año"),
+            Range::M6 => t!("6 months", "6 meses"),
+            Range::M1 => t!("1 month", "1 mes"),
         }
     }
     pub fn months(self) -> Option<u32> {
@@ -156,7 +156,7 @@ pub fn fund_stats(prices: &[(NaiveDate, f64)], max_years: u32) -> Option<FundSta
 /// Risk/return ratios over one period, computed from the price history.
 #[derive(Clone, Debug, PartialEq)]
 pub struct PeriodRatios {
-    /// "1 year", "3 years", "5 years", "10 years", "Since inception"
+    /// "1 year", "3 years", "5 years", "10 years", "Since inception" (in the current language)
     pub label: String,
     pub years: f64,
     /// Annualised return (CAGR); total return for periods under one year
@@ -230,12 +230,18 @@ pub fn fund_ratios(prices: &[(NaiveDate, f64)], risk_free: f64) -> Option<FundRa
     let mut out = FundRatios { first_date: Some(first.0), last: Some(last), risk_free, ..Default::default() };
     let total_years = (last.0 - first.0).num_days() as f64 / 365.25;
     let mut specs: Vec<(String, Option<u32>)> = vec![];
-    for (label, y) in [("1 year", 1u32), ("3 years", 3), ("5 years", 5), ("10 years", 10)] {
+    let periods = [
+        (t!("1 year", "1 año"), 1u32),
+        (t!("3 years", "3 años"), 3),
+        (t!("5 years", "5 años"), 5),
+        (t!("10 years", "10 años"), 10),
+    ];
+    for (label, y) in periods {
         if total_years >= y as f64 - 0.02 {
             specs.push((label.into(), Some(y)));
         }
     }
-    specs.push(("Since inception".into(), None));
+    specs.push((t!("Since inception", "Desde el inicio").into(), None));
     for (label, y) in specs {
         let from = match y {
             Some(y) => last.0.checked_sub_months(Months::new(y * 12))?,
@@ -1041,9 +1047,12 @@ mod tests {
             }
             prices.push((d, p));
         }
-        let r = fund_ratios(&prices, 0.02).unwrap();
+        let r = crate::i18n::with_lang(crate::i18n::Lang::En, || fund_ratios(&prices, 0.02)).unwrap();
         let labels: Vec<&str> = r.periods.iter().map(|x| x.label.as_str()).collect();
         assert_eq!(labels, ["1 year", "3 years", "5 years", "Since inception"]);
+        let es = crate::i18n::with_lang(crate::i18n::Lang::Es, || fund_ratios(&prices, 0.02)).unwrap();
+        let labels: Vec<&str> = es.periods.iter().map(|x| x.label.as_str()).collect();
+        assert_eq!(labels, ["1 año", "3 años", "5 años", "Desde el inicio"]);
         let y1 = &r.periods[0];
         assert!((y1.annual_return - (1.01f64.powi(12) - 1.0)).abs() < 0.002, "{}", y1.annual_return);
         assert!(y1.volatility < 1e-6 && y1.max_drawdown == 0.0);

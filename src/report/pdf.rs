@@ -37,6 +37,8 @@ struct Doc {
     y: f32,
     page_no: usize,
     date_txt: String,
+    /// Layer of every page, so the footers ("Page x of y") are drawn once the total is known
+    pages: Vec<PdfLayerReference>,
 }
 
 impl Doc {
@@ -47,6 +49,7 @@ impl Doc {
         let layer = doc.get_page(page).get_layer(layer);
         let d = Doc {
             doc,
+            pages: vec![layer.clone()],
             layer,
             regular,
             bold,
@@ -56,16 +59,15 @@ impl Doc {
             page_no: 1,
             date_txt: date_txt.to_string(),
         };
-        d.footer();
         Ok(d)
     }
 
     fn new_page(&mut self) {
         let (p, l) = self.doc.add_page(Mm(PAGE_W), Mm(PAGE_H), "Content");
         self.layer = self.doc.get_page(p).get_layer(l);
+        self.pages.push(self.layer.clone());
         self.page_no += 1;
         self.y = MARGIN;
-        self.footer();
     }
 
     /// Starts a new page if `h` mm do not fit.
@@ -75,11 +77,18 @@ impl Doc {
         }
     }
 
-    fn footer(&self) {
-        let y = PAGE_H - 8.0;
-        self.line(MARGIN, y - 3.5, PAGE_W - MARGIN, y - 3.5, GRID, 0.3);
-        self.text_at(&format!("{} · Portfolio report · {}", crate::APP_NAME, self.date_txt), MARGIN, y, 7.0, false, MUTED);
-        self.text_right(&format!("Page {}", self.page_no), PAGE_W - MARGIN, y, 7.0, false, MUTED);
+    /// Draws the footer of every page ("Page x of y").
+    fn footers(&mut self) {
+        let total = self.pages.len();
+        let left = format!("{} · {} · {}", crate::APP_NAME, t!("Portfolio report", "Informe de cartera"), self.date_txt);
+        for (i, layer) in std::mem::take(&mut self.pages).into_iter().enumerate() {
+            self.layer = layer;
+            let y = PAGE_H - 8.0;
+            self.line(MARGIN, y - 3.5, PAGE_W - MARGIN, y - 3.5, GRID, 0.3);
+            self.text_at(&left, MARGIN, y, 7.0, false, MUTED);
+            let n = i + 1;
+            self.text_right(&tf!("Page {n} of {total}", "Página {n} de {total}"), PAGE_W - MARGIN, y, 7.0, false, MUTED);
+        }
     }
 
     fn width(&self, s: &str, size: f32, bold: bool) -> f32 {
@@ -162,7 +171,19 @@ impl Doc {
         let mut lines = vec![];
         for para in s.split('\n') {
             let mut cur = String::new();
-            for word in para.split_whitespace() {
+            // keep "12,34 %" and "1.234,56 €" (Spanish formats) on one line
+            let mut words: Vec<String> = vec![];
+            for w in para.split_whitespace() {
+                match words.last_mut() {
+                    Some(prev) if w.starts_with(['%', '€']) && !w.chars().nth(1).is_some_and(|c| c.is_ascii_digit()) => {
+                        prev.push(' ');
+                        prev.push_str(w);
+                    }
+                    _ => words.push(w.to_string()),
+                }
+            }
+            for word in &words {
+                let word = word.as_str();
                 let cand = if cur.is_empty() { word.to_string() } else { format!("{cur} {word}") };
                 if self.width(&cand, size, bold) > max_w && !cur.is_empty() {
                     lines.push(std::mem::take(&mut cur));
@@ -384,13 +405,16 @@ impl Doc {
             self.y += 9.0;
         }
         self.rect(MARGIN + label_w, self.y, 4.0, 2.0, ACCENT);
-        self.text_at("Current", MARGIN + label_w + 5.0, self.y + 2.0, 7.0, false, BLACK);
-        self.rect(MARGIN + label_w + 22.0, self.y, 4.0, 2.0, grey);
-        self.text_at("Target", MARGIN + label_w + 27.0, self.y + 2.0, 7.0, false, BLACK);
+        let current = t!("Current", "Actual");
+        self.text_at(current, MARGIN + label_w + 5.0, self.y + 2.0, 7.0, false, BLACK);
+        let x2 = MARGIN + label_w + 22.0f32.max(self.width(current, 7.0, false) + 10.0);
+        self.rect(x2, self.y, 4.0, 2.0, grey);
+        self.text_at(t!("Target", "Objetivo"), x2 + 5.0, self.y + 2.0, 7.0, false, BLACK);
         self.y += 7.0;
     }
 
-    fn save(self, path: &Path) -> Result<()> {
+    fn save(mut self, path: &Path) -> Result<()> {
+        self.footers();
         let f = std::fs::File::create(path).with_context(|| format!("could not create {}", path.display()))?;
         self.doc.save(&mut BufWriter::new(f)).map_err(|e| anyhow::anyhow!("error writing the PDF: {e:?}"))?;
         Ok(())
@@ -399,12 +423,12 @@ impl Doc {
 
 /// Writes the report as a PDF.
 pub fn render(r: &Report, path: &Path) -> Result<()> {
-    let mut d = Doc::new(&format!("{} - Portfolio report", r.title), &r.generated)?;
+    let mut d = Doc::new(&format!("{} - {}", r.title, t!("Portfolio report", "Informe de cartera")), &r.generated)?;
     // header band
     d.rect(0.0, 0.0, PAGE_W, 34.0, ACCENT);
     d.text_at(&r.title, MARGIN, 16.0, 22.0, true, WHITE);
     d.text_at(&r.subtitle, MARGIN, 24.0, 11.0, false, C(0.9, 0.97, 1.0));
-    let sub = format!("Generated on {} · prices at the latest available quote", r.generated);
+    let sub = tf!("Generated on {} · prices at the latest available quote", "Generado el {} · precios a la última cotización disponible", r.generated);
     d.text_at(&sub, MARGIN, 30.0, 8.0, false, C(0.85, 0.93, 0.96));
     d.y = 38.0;
     let mut after_para = false;

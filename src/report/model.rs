@@ -131,7 +131,7 @@ impl Cell {
             Cell::Money(v) => eur(*v),
             Cell::SignedMoney(v) => signed_eur(*v),
             Cell::Pct(v) => pct(*v),
-            Cell::PctDec(v, d) => format!("{}%", num(v * 100.0, *d)),
+            Cell::PctDec(v, d) => crate::calc::pct_body(&num(v * 100.0, *d)),
             Cell::SignedPct(v) => signed_pct(*v),
             Cell::Num(v, d) => num(*v, *d),
             Cell::Date(d) => date_str(*d),
@@ -304,8 +304,10 @@ pub enum Block {
 pub struct Report {
     pub title: String,
     pub subtitle: String,
-    /// "YYYY-MM-DD HH:MM"
+    /// "YYYY-MM-DD HH:MM" (English) / "DD/MM/YYYY HH:MM" (Spanish)
     pub generated: String,
+    /// Language the report was built in (the renderers use it for their own labels)
+    pub lang: crate::i18n::Lang,
     pub blocks: Vec<Block>,
 }
 
@@ -384,6 +386,12 @@ pub fn signed_pct(v: f64) -> String {
     }
 }
 
+/// Joins a Spanish `12,34 %` / `1.234,56 €` to its number with a no-break space, so text
+/// wrapping (HTML, Word) never leaves the unit alone at the start of a line.
+pub fn keep_units(s: &str) -> String {
+    if crate::i18n::is_es() { s.replace(" %", "\u{a0}%").replace(" €", "\u{a0}€") } else { s.to_string() }
+}
+
 pub fn date_str(d: NaiveDate) -> String {
     crate::i18n::date(d)
 }
@@ -399,7 +407,13 @@ pub fn axis_label(v: f64, fmt: AxisFmt) -> String {
 
 /// Date label format of a chart's x axis for a span of `days`.
 pub fn date_fmt(days: f64) -> &'static str {
-    if days < 150.0 { "%Y-%m-%d" } else { "%Y-%m" }
+    if crate::i18n::is_es() {
+        if days < 150.0 { "%d/%m/%Y" } else { "%m/%Y" }
+    } else if days < 150.0 {
+        "%Y-%m-%d"
+    } else {
+        "%Y-%m"
+    }
 }
 
 /// Nice y range for a chart: padded, clamped at 0 for non-negative money series.

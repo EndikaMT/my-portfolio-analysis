@@ -8,22 +8,35 @@ use anyhow::{Context, Result};
 use rust_xlsxwriter::*;
 use std::path::Path;
 
-const DATA_SHEET: &str = "Chart data";
+/// Name of the sheet holding the series of the charts.
+fn data_sheet() -> &'static str {
+    t!("Chart data", "Datos de gráficos")
+}
+
+fn summary_sheet() -> &'static str {
+    t!("Summary", "Resumen")
+}
 
 fn money_fmt() -> &'static str {
-    "€#,##0.00"
+    t!("€#,##0.00", "#,##0.00 \"€\"")
+}
+
+fn date_fmt() -> &'static str {
+    t!("yyyy-mm-dd", "dd/mm/yyyy")
 }
 
 /// Number format of a typed cell.
 fn num_format(c: &Cell) -> String {
     match c {
         Cell::Money(_) => money_fmt().into(),
-        Cell::SignedMoney(_) => "[Color10]+€#,##0.00;[Red]-€#,##0.00;€0.00".into(),
+        Cell::SignedMoney(_) => {
+            t!("[Color10]+€#,##0.00;[Red]-€#,##0.00;€0.00", "[Color10]+#,##0.00 \"€\";[Red]-#,##0.00 \"€\";0.00 \"€\"").into()
+        }
         Cell::Pct(_) => "0.00%".into(),
         Cell::PctDec(_, d) => format!("0{}%", if *d > 0 { format!(".{}", "0".repeat(*d)) } else { String::new() }),
         Cell::SignedPct(_) => "[Color10]+0.00%;[Red]-0.00%;0.00%".into(),
         Cell::Num(_, d) => format!("#,##0{}", if *d > 0 { format!(".{}", "0".repeat(*d)) } else { String::new() }),
-        Cell::Date(_) => "yyyy-mm-dd".into(),
+        Cell::Date(_) => date_fmt().into(),
         _ => "General".into(),
     }
 }
@@ -70,9 +83,25 @@ fn write_cell(ws: &mut Worksheet, row: u32, col: u16, c: &Cell, align: Align, bo
 fn sheet_name(title: &str, used: &mut Vec<String>) -> String {
     let cleaned: String = title.replace(". ", " ").chars().filter(|c| !"[]:*?/\\'".contains(*c)).collect();
     let cleaned = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
-    let mut name: String = cleaned.chars().take(31).collect::<String>().trim().to_string();
+    let mut name: String = if cleaned.chars().count() <= 31 || !crate::i18n::is_es() {
+        cleaned.chars().take(31).collect()
+    } else {
+        // Spanish: cut at a word boundary (dropping a dangling connector) when that keeps
+        // most of the title
+        let cut: String = cleaned.chars().take(31).collect();
+        let mut words: Vec<&str> = cut.split(' ').collect();
+        if cleaned.chars().nth(31) != Some(' ') {
+            words.pop();
+        }
+        while words.len() > 2 && ["y", "de", "del", "por", "para", "a", "en", "e"].contains(words.last().unwrap_or(&"")) {
+            words.pop();
+        }
+        let short = words.join(" ");
+        if short.chars().count() >= 16 { short } else { cut }
+    };
+    name = name.trim().to_string();
     if name.is_empty() {
-        name = "Sheet".into();
+        name = t!("Sheet", "Hoja").into();
     }
     let mut n = 2;
     let base_name = name.clone();
@@ -96,7 +125,7 @@ impl ChartData {
     fn add_line(&mut self, c: &LineChart) -> Result<Vec<(String, C, (u16, u32))>> {
         let mut out = vec![];
         let hdr = base(true).set_background_color(Color::RGB(LIGHT.rgb_u32()));
-        let datef = base(false).set_num_format("yyyy-mm-dd");
+        let datef = base(false).set_num_format(date_fmt());
         let valf = base(false).set_num_format(match c.fmt {
             AxisFmt::Money => "#,##0.00",
             AxisFmt::Number => "0.00",
@@ -109,7 +138,7 @@ impl ChartData {
             }
             let col = self.col;
             self.ws.write_string_with_format(0, col, &c.title, &hdr)?;
-            self.ws.write_string_with_format(1, col, "Date", &hdr)?;
+            self.ws.write_string_with_format(1, col, t!("Date", "Fecha"), &hdr)?;
             self.ws.write_string_with_format(1, col + 1, &s.name, &hdr)?;
             for (i, (d, v)) in pts.iter().enumerate() {
                 use chrono::Datelike;
@@ -212,8 +241,8 @@ impl SheetWriter {
             }
             Block::Kpis(ks) => {
                 let hdr = base(true).set_font_color(Color::White).set_background_color(Color::RGB(ACCENT.rgb_u32()));
-                self.ws.write_string_with_format(self.row, 0, "Indicator", &hdr)?;
-                self.ws.write_string_with_format(self.row, 1, "Value", &hdr.clone().set_align(FormatAlign::Right))?;
+                self.ws.write_string_with_format(self.row, 0, t!("Indicator", "Indicador"), &hdr)?;
+                self.ws.write_string_with_format(self.row, 1, t!("Value", "Valor"), &hdr.clone().set_align(FormatAlign::Right))?;
                 self.row += 1;
                 for k in ks {
                     self.ws.write_string_with_format(self.row, 0, &k.label, &base(false))?;
@@ -254,15 +283,15 @@ impl SheetWriter {
                     chart
                         .add_series()
                         .set_name(name.as_str())
-                        .set_categories((DATA_SHEET, 2, *col, *last, *col))
-                        .set_values((DATA_SHEET, 2, *col + 1, *last, *col + 1))
+                        .set_categories((data_sheet(), 2, *col, *last, *col))
+                        .set_values((data_sheet(), 2, *col + 1, *last, *col + 1))
                         .set_format(ChartLine::new().set_color(Color::RGB(color.rgb_u32())).set_width(1.75));
                 }
-                chart.x_axis().set_num_format("yyyy-mm");
+                chart.x_axis().set_num_format(t!("yyyy-mm", "mm/yyyy"));
                 chart.y_axis().set_num_format(match c.fmt {
-                    AxisFmt::Money => "€#,##0",
+                    AxisFmt::Money => t!("€#,##0", "#,##0 \"€\""),
                     AxisFmt::Number => "0",
-                    AxisFmt::Percent => "0.00\"%\"",
+                    AxisFmt::Percent => t!("0.00\"%\"", "0.00\" %\""),
                 });
                 chart.legend().set_position(ChartLegendPosition::Bottom);
                 chart.set_width(820).set_height(360);
@@ -270,15 +299,16 @@ impl SheetWriter {
             }
             Block::StackedBar(parts) => {
                 let rows: Vec<(String, Vec<f64>)> = parts.iter().map(|(n, v)| (n.clone(), vec![v.max(0.0)])).collect();
-                let (col, last) = charts.add_table("Composition of net worth", &["Asset", "Value"], &rows, "#,##0.00")?;
+                let title = t!("Composition of net worth", "Composición del patrimonio");
+                let (col, last) = charts.add_table(title, &[t!("Asset", "Activo"), t!("Value", "Valor")], &rows, "#,##0.00")?;
                 let mut chart = Chart::new(ChartType::Pie);
-                chart.title().set_name("Composition of net worth");
+                chart.title().set_name(title);
                 let colors: Vec<Color> = (0..parts.len()).map(|i| Color::RGB(PALETTE[i % PALETTE.len()].rgb_u32())).collect();
                 chart
                     .add_series()
-                    .set_name("Value")
-                    .set_categories((DATA_SHEET, 2, col, last, col))
-                    .set_values((DATA_SHEET, 2, col + 1, last, col + 1))
+                    .set_name(t!("Value", "Valor"))
+                    .set_categories((data_sheet(), 2, col, last, col))
+                    .set_values((data_sheet(), 2, col + 1, last, col + 1))
                     .set_point_colors(&colors)
                     .set_data_label(ChartDataLabel::new().show_percentage());
                 chart.legend().set_position(ChartLegendPosition::Right);
@@ -287,16 +317,18 @@ impl SheetWriter {
             }
             Block::AllocBars(rows) => {
                 let data: Vec<(String, Vec<f64>)> = rows.iter().map(|(n, a, t)| (n.clone(), vec![*a, *t])).collect();
-                let (col, last) = charts.add_table("Current vs target allocation", &["Fund / plan", "Current", "Target"], &data, "0.00%")?;
+                let title = t!("Current vs target allocation", "Reparto actual frente al objetivo");
+                let (current, target) = (t!("Current", "Actual"), t!("Target", "Objetivo"));
+                let (col, last) = charts.add_table(title, &[t!("Fund / plan", "Fondo / plan"), current, target], &data, "0.00%")?;
                 let mut chart = Chart::new(ChartType::Bar);
-                chart.title().set_name("Current vs target allocation");
-                for (k, (name, color)) in [("Current", ACCENT), ("Target", C(0.70, 0.74, 0.78))].iter().enumerate() {
+                chart.title().set_name(title);
+                for (k, (name, color)) in [(current, ACCENT), (target, C(0.70, 0.74, 0.78))].iter().enumerate() {
                     let vc = col + 1 + k as u16;
                     chart
                         .add_series()
                         .set_name(*name)
-                        .set_categories((DATA_SHEET, 2, col, last, col))
-                        .set_values((DATA_SHEET, 2, vc, last, vc))
+                        .set_categories((data_sheet(), 2, col, last, col))
+                        .set_values((data_sheet(), 2, vc, last, vc))
                         .set_format(ChartSolidFill::new().set_color(Color::RGB(color.rgb_u32())));
                 }
                 chart.x_axis().set_num_format("0%");
@@ -311,7 +343,7 @@ impl SheetWriter {
     fn finish(mut self) -> Result<Worksheet> {
         if !self.pending.is_empty() {
             self.row += 1;
-            self.ws.write_string_with_format(self.row, 0, "Charts", &base(true).set_font_size(11))?;
+            self.ws.write_string_with_format(self.row, 0, t!("Charts", "Gráficos"), &base(true).set_font_size(11))?;
             self.row += 1;
         }
         for (chart, rows) in std::mem::take(&mut self.pending) {
@@ -338,9 +370,9 @@ impl SheetWriter {
 
 pub fn to_workbook(r: &Report) -> Result<Workbook> {
     let mut wb = Workbook::new();
-    let mut used = vec!["Summary".to_string(), DATA_SHEET.to_string()];
+    let mut used = vec![summary_sheet().to_string(), data_sheet().to_string()];
     let mut charts = ChartData { ws: Worksheet::new(), col: 0 };
-    charts.ws.set_name(DATA_SHEET)?;
+    charts.ws.set_name(data_sheet())?;
 
     // split the blocks into sections
     let mut sections: Vec<(String, Vec<&Block>)> = vec![];
@@ -358,15 +390,18 @@ pub fn to_workbook(r: &Report) -> Result<Workbook> {
         }
     }
     let names: Vec<String> =
-        sections.iter().enumerate().map(|(i, (t, _))| if i == 0 { "Summary".into() } else { sheet_name(t, &mut used) }).collect();
+        sections.iter().enumerate().map(|(i, (t, _))| if i == 0 { summary_sheet().into() } else { sheet_name(t, &mut used) }).collect();
 
     // Summary: title, contents, then the first section (KPIs and key points)
-    let mut sum = SheetWriter::new("Summary".into());
+    let mut sum = SheetWriter::new(summary_sheet().into());
     sum.title(&r.title, 18.0)?;
     sum.text(&r.subtitle, &base(false).set_font_size(12))?;
-    sum.text(&format!("Generated on {} · prices at the latest available quote", r.generated), &base(false).set_font_color(Color::RGB(MUTED.rgb_u32())))?;
+    sum.text(
+        &tf!("Generated on {} · prices at the latest available quote", "Generado el {} · precios a la última cotización disponible", r.generated),
+        &base(false).set_font_color(Color::RGB(MUTED.rgb_u32())),
+    )?;
     sum.row += 1;
-    sum.ws.write_string_with_format(sum.row, 0, "Contents", &base(true).set_font_size(11))?;
+    sum.ws.write_string_with_format(sum.row, 0, t!("Contents", "Índice"), &base(true).set_font_size(11))?;
     sum.row += 1;
     for (i, (t, _)) in sections.iter().enumerate().skip(1) {
         sum.ws.write_url_with_text(sum.row, 0, format!("internal:'{}'!A1", names[i]).as_str(), t.as_str())?;
