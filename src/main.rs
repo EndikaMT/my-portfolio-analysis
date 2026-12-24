@@ -1,6 +1,8 @@
 // On Windows (release builds) don't open a console next to the window.
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+#[macro_use]
+mod i18n;
 mod app;
 mod calc;
 mod data;

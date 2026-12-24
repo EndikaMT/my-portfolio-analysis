@@ -127,6 +127,9 @@ impl PortfolioApp {
                 Db::open(&db_file).expect("could not open the SQLite database")
             }
         };
+        // Interface language: the one saved in settings, else the operating system's
+        let lang = db.get("language").and_then(|c| crate::i18n::Lang::from_code(&c)).unwrap_or_else(crate::i18n::system_lang);
+        crate::i18n::set_lang(lang);
         let settings = db.settings();
         let today = calc::today().to_string();
 
@@ -553,6 +556,7 @@ impl PortfolioApp {
             horizon_years: self.horizon_years,
             fund_info: self.fund_info.clone(),
             rates: self.rates.clone(),
+            lang: crate::i18n::lang(),
         };
         self.report_busy = true;
         self.status = format!("Generating the {} report…", format.label()).into();

@@ -360,7 +360,7 @@ pub fn compact_eur(v: f64) -> String {
         num(a, 0)
     };
     let sign = if v < 0.0 && body.chars().any(|c| c.is_ascii_digit() && c != '0') { "-" } else { "" };
-    format!("{sign}€{body}")
+    crate::calc::eur_body(&format!("{sign}{body}"))
 }
 
 /// Euro amount with an explicit sign: `+€1,234.56` / `-€1,234.56`.
@@ -385,7 +385,7 @@ pub fn signed_pct(v: f64) -> String {
 }
 
 pub fn date_str(d: NaiveDate) -> String {
-    d.format("%Y-%m-%d").to_string()
+    crate::i18n::date(d)
 }
 
 /// Axis label of a chart value.
@@ -393,7 +393,7 @@ pub fn axis_label(v: f64, fmt: AxisFmt) -> String {
     match fmt {
         AxisFmt::Money => compact_eur(v),
         AxisFmt::Number => num(v, 1),
-        AxisFmt::Percent => format!("{}%", num(v, 2)),
+        AxisFmt::Percent => crate::calc::pct_body(&num(v, 2)),
     }
 }
 

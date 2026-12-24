@@ -43,6 +43,8 @@ pub struct ReportInput {
     pub fund_info: BTreeMap<String, data::FundInfo>,
     /// ECB and Fed policy rates and latest projections
     pub rates: Option<data::RatesOutlook>,
+    /// Language of the report (the app passes the language chosen in Fees & settings)
+    pub lang: crate::i18n::Lang,
 }
 
 /// Output format of the report.
@@ -91,14 +93,15 @@ pub fn reports_dir() -> PathBuf {
 pub fn generate(input: &ReportInput, format: ReportFormat) -> Result<PathBuf> {
     let dir = reports_dir();
     std::fs::create_dir_all(&dir).with_context(|| format!("could not create {}", dir.display()))?;
-    let path = dir.join(format!("Portfolio-report-{}.{}", Local::now().format("%Y-%m-%d_%H%M"), format.ext()));
+    let stem = crate::i18n::with_lang(input.lang, || t!("Portfolio-report", "Informe-cartera"));
+    let path = dir.join(format!("{stem}-{}.{}", Local::now().format("%Y-%m-%d_%H%M"), format.ext()));
     write(input, format, &path)?;
     Ok(path)
 }
 
 /// Builds the report and writes it to `path` in the given format.
 pub fn write(input: &ReportInput, format: ReportFormat, path: &Path) -> Result<()> {
-    write_report(&build(input), format, path)
+    crate::i18n::with_lang(input.lang, || write_report(&build(input), format, path))
 }
 
 /// Writes an already built report.
@@ -281,6 +284,7 @@ mod tests {
             proj_ex_deposits: true,
             fund_info: db.load_cache_prefix("fundinfo:").into_iter().collect(),
             rates: db.load_cache("rates"),
+            lang: Default::default(),
         };
         for p in write_all(&input, "mpa-report-real") {
             println!("report: {}", p.display());
@@ -420,6 +424,7 @@ mod tests {
             proj_ex_deposits: false,
             fund_info,
             rates: Some(rates),
+            lang: Default::default(),
             fund_proj: vec![],
             horizon_years: 10,
         };
@@ -441,6 +446,7 @@ mod tests {
             histories: BTreeMap::new(),
             fund_info: BTreeMap::new(),
             rates: None,
+            lang: Default::default(),
             ..input
         };
         write_all(&empty, "mpa-test-empty");

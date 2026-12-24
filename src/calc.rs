@@ -914,16 +914,41 @@ pub fn project(input: &ProjectionInput) -> Projection {
 }
 
 // ------------------------------------------------------------------ formats
-/// Euro amount in English format: `€1,234.56`, `-€12.50`.
+/// Euro amount in the current language: `€1,234.56` / `-€12.50` (English) or
+/// `1.234,56 €` / `-12,50 €` (Spanish).
 pub fn eur(v: f64) -> String {
-    let s = num(v, 2);
-    match s.strip_prefix('-') {
-        Some(abs) => format!("-€{abs}"),
-        None => format!("€{s}"),
+    eur_body(&num(v, 2))
+}
+
+/// Puts the euro sign on an already formatted number (`"1,234"` → `€1,234` / `1.234 €`).
+pub fn eur_body(s: &str) -> String {
+    if crate::i18n::is_es() {
+        format!("{s} €")
+    } else {
+        match s.strip_prefix('-') {
+            Some(abs) => format!("-€{abs}"),
+            None => format!("€{s}"),
+        }
     }
 }
 
+/// Number with thousands separators in the current language: `1,234.56` / `1.234,56`.
 pub fn num(v: f64, dec: usize) -> String {
+    let s = num_en(v, dec);
+    if crate::i18n::is_es() {
+        s.chars()
+            .map(|c| match c {
+                ',' => '.',
+                '.' => ',',
+                c => c,
+            })
+            .collect()
+    } else {
+        s
+    }
+}
+
+fn num_en(v: f64, dec: usize) -> String {
     let s = format!("{:.*}", dec, v.abs());
     let (int, frac) = match s.split_once('.') {
         Some((i, f)) => (i.to_string(), Some(f.to_string())),
@@ -943,8 +968,14 @@ pub fn num(v: f64, dec: usize) -> String {
     }
 }
 
+/// Percentage of a fraction: `12.34%` (English) / `12,34 %` (Spanish).
 pub fn pct(v: f64) -> String {
-    format!("{}%", num(v * 100.0, 2))
+    pct_body(&num(v * 100.0, 2))
+}
+
+/// Puts the percent sign on an already formatted number.
+pub fn pct_body(s: &str) -> String {
+    if crate::i18n::is_es() { format!("{s} %") } else { format!("{s}%") }
 }
 
 pub fn parse_num(s: &str) -> Option<f64> {
@@ -982,6 +1013,20 @@ pub fn parse_date(s: &str) -> Option<NaiveDate> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn spanish_formats() {
+        crate::i18n::with_lang(crate::i18n::Lang::Es, || {
+            assert_eq!(eur(1234.5), "1.234,50 €");
+            assert_eq!(eur(-12.5), "-12,50 €");
+            assert_eq!(num(1234567.891, 2), "1.234.567,89");
+            assert_eq!(pct(0.1234), "12,34 %");
+        });
+        crate::i18n::with_lang(crate::i18n::Lang::En, || {
+            assert_eq!(eur(1234.5), "€1,234.50");
+            assert_eq!(pct(0.1234), "12.34%");
+        });
+    }
 
     #[test]
     fn fund_ratios_on_synthetic_series() {
