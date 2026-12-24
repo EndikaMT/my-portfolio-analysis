@@ -1,0 +1,14 @@
+/target
+
+# Base de datos local con tus datos personales: no se sube al repositorio
+*.db
+*.db-wal
+*.db-shm
+
+# Generated reports contain personal financial data: never commit them
+/reports/
+/informes/
+*.pdf
+*.docx
+*.xlsx
+/my-portfolio-analysis.conf

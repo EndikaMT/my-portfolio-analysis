@@ -1,0 +1,30 @@
+// Windows resources: executable icon and version information.
+// Nothing is done on other platforms.
+// No #include <winver.h> so it also compiles with llvm-rc when cross-compiling from Linux.
+
+1 ICON "icon.ico"
+
+VS_VERSION_INFO VERSIONINFO
+FILEVERSION     0,1,0,0
+PRODUCTVERSION  0,1,0,0
+FILEOS          0x40004L
+FILETYPE        0x1L
+BEGIN
+  BLOCK "StringFileInfo"
+  BEGIN
+    BLOCK "040904B0"
+    BEGIN
+      VALUE "CompanyName",      "EndikaMT"
+      VALUE "FileDescription",  "My Portfolio Analysis - portfolio tracker"
+      VALUE "FileVersion",      "0.1.0"
+      VALUE "InternalName",     "my-portfolio-analysis"
+      VALUE "OriginalFilename", "my-portfolio-analysis.exe"
+      VALUE "ProductName",      "My Portfolio Analysis"
+      VALUE "ProductVersion",   "0.1.0"
+    END
+  END
+  BLOCK "VarFileInfo"
+  BEGIN
+    VALUE "Translation", 0x0409, 1200
+  END
+END
