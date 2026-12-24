@@ -2583,7 +2583,7 @@ impl PortfolioApp {
 }
 
 impl Render for PortfolioApp {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let theme = cx.theme().clone();
         let content = match self.tab {
             0 => self.render_chart_tab(cx),
@@ -2602,6 +2602,8 @@ impl Render for PortfolioApp {
                 // Custom title bar: drag to move the window, double-click to maximise;
                 // minimise / maximise / close are on the right.
                 TitleBar::new()
+                    // our own minimise / maximise / close buttons are drawn at the far right
+                    .window_controls(false)
                     .child(
                         h_flex()
                             .flex_1()
@@ -2681,7 +2683,8 @@ impl Render for PortfolioApp {
                                     .loading(self.pending > 0)
                                     .on_click(cx.listener(|this, _, _, cx| this.refresh_remote(cx))),
                             ),
-                    ),
+                    )
+                    .child(window_controls(window, &theme)),
             )
             .child(
                 h_flex()
@@ -2745,6 +2748,70 @@ impl Render for PortfolioApp {
                     ),
             )
     }
+}
+
+/// Minimise, maximise/restore and close buttons at the far right of the title bar.
+///
+/// Hidden when the window manager draws its own title bar (server-side decorations, e.g. some
+/// X11 sessions without a compositor) so the buttons never appear twice.
+fn window_controls(window: &Window, theme: &gpui_component::Theme) -> AnyElement {
+    let server_side = matches!(window.window_decorations(), gpui::Decorations::Server);
+    if (server_side && std::env::var("MPA_FORCE_CONTROLS").is_err()) || cfg!(target_os = "macos") {
+        return div().into_any_element();
+    }
+    let maximized = window.is_maximized();
+    let control = |id: &'static str, icon: IconName, label: &'static str| {
+        div()
+            .id(id)
+            .w(px(46.))
+            .h_full()
+            .flex()
+            .items_center()
+            .justify_center()
+            .cursor_pointer()
+            .text_color(theme.foreground)
+            .child(gpui_component::Icon::new(icon).small())
+            // don't let a press on a button start a window drag from the title bar
+            .on_mouse_down(gpui::MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            })
+            .tooltip(move |window, cx| gpui_component::tooltip::Tooltip::new(label).build(window, cx))
+    };
+    let hover = theme.secondary_hover;
+    let danger = theme.danger;
+    h_flex()
+        .h_full()
+        .flex_shrink_0()
+        .child(
+            control("win-min", IconName::WindowMinimize, t!("Minimise", "Minimizar"))
+                .hover(move |s| s.bg(hover))
+                .on_click(|_, window, cx| {
+                    cx.stop_propagation();
+                    window.minimize_window()
+                }),
+        )
+        .child(
+            control(
+                "win-max",
+                if maximized { IconName::WindowRestore } else { IconName::WindowMaximize },
+                if maximized { t!("Restore", "Restaurar") } else { t!("Maximise", "Maximizar") },
+            )
+            .hover(move |s| s.bg(hover))
+            .on_click(|_, window, cx| {
+                cx.stop_propagation();
+                window.zoom_window()
+            }),
+        )
+        .child(
+            control("win-close", IconName::WindowClose, t!("Close", "Cerrar"))
+                .hover(move |s| s.bg(danger).text_color(gpui::white()))
+                .on_click(|_, window, cx| {
+                    cx.stop_propagation();
+                    window.remove_window()
+                }),
+        )
+        .into_any_element()
 }
 
 #[cfg(test)]

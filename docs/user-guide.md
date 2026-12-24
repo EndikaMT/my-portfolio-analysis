@@ -45,9 +45,8 @@ The application draws its own title bar, so it behaves the same on GNOME (Waylan
 Windows:
 
 - **Move the window**: drag any empty area of the bar.
-- **Maximise / restore**: the ☐ button, or double-click the bar.
-- **Minimise** and **close**: the buttons on the right. Their order follows your desktop's button
-  layout.
+- **Minimise, maximise / restore and close**: the three buttons at the far right of the bar
+  (– ☐ ✕; the close button turns red on hover). You can also double-click the bar to maximise.
 - **Resize**: drag the edges or the corners.
 
 Application buttons:

@@ -153,9 +153,15 @@ outlook, chart) is cleared, `reload_local()` runs and a Refresh starts. Nothing 
   `SidebarToggleButton` in the header. The state is saved in `settings.sidebar_collapsed`.
 
 - The window uses client-side decorations (`WindowDecorations::Client`) and gpui-component's
-  `TitleBar`: dragging, double-click to maximise, minimise/maximise/close buttons and resizable
-  edges (`Root` wraps the view in `window_border`). This way it also works on GNOME/Wayland, which
-  does not draw server-side decorations.
+  `TitleBar`: dragging, double-click to maximise and resizable edges (`Root` wraps the view in
+  `window_border`). This way it also works on GNOME/Wayland, which does not draw server-side
+  decorations.
+- The minimise / maximise-restore / close buttons are the app's own (`window_controls()` in
+  `app.rs`, always at the far right; `TitleBar::window_controls(false)` disables the built-in ones).
+  They call `window.minimize_window()`, `zoom_window()` and `remove_window()`, stop the mouse-down
+  so a click never starts a window drag, and are hidden when the window manager draws server-side
+  decorations (no duplicate buttons). `MPA_FORCE_CONTROLS=1` shows them anyway (for testing on a
+  bare X server).
 - The theme is switched with `Theme::change(ThemeMode::…)` and saved in `settings.theme`.
 
 ## Language (i18n)
