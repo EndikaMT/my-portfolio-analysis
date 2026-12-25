@@ -9,7 +9,7 @@ a **report in PDF, Word, HTML or Excel** with a full analysis of the portfolio. 
 in a **SQLite** file in the same folder as the application, or in a database file you choose.
 The interface and the reports are available in **English and Spanish** (switch in *Fees & settings*).
 
-![My Portfolio Analysis](MyPortfolioAnalysis.png)
+![My Portfolio Analysis](MyPortfolioAnalysis.png?v=2)
 
 ## Features
 
